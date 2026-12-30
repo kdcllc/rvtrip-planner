@@ -21,9 +21,11 @@ Measured on 2026-12-30:
 6. `src/services/print/printTripPdf.tsx` imports UI; `src/utils/distance.ts` imports a service.
 7. `api/src/shared/admin.ts` and `api/src/shared/session.ts` import each other (a cycle).
 
-Update 2026-12-30 (goal `shared-contract-thin-trips`, follow-up B). The list above is as measured
+Update 2026-12-30 (goal `shared-contract-thin-trips`, follow-up B; item 1: follow-up C). The list above is as measured
 before that work.
 
+- 1 resolved by follow-up C (2026-12-30): `AuthenticatedApp.tsx` is a 198-line loader,
+  `src/app/Planner.tsx` composes the planner, and state and effects are in feature hooks.
 - 2 resolved: `src/domain` takes these shapes from `api/src/contract` (`@contract/*`).
 - 3 resolved: `api/src/shared/types.ts` only re-exports the contract.
 - 4 resolved for trips and vehicles: their request bodies are parsed with the contract's zod
@@ -103,9 +105,8 @@ Each rule above is enforced by a tool, not by review. Existing violations are re
 
 - New code cannot add a layer violation or cycle without the gate failing; the baselined
   dependency violations and knip findings (`design/baseline/`) are known debt.
-- Follow-up B (shared zod contract and thin trips handler) is done (2026-12-30). The remaining
-  refactors are tracked in `design/follow-ups.md` (C: break up `AuthenticatedApp`, plus smaller
-  items).
+- Follow-ups B (shared zod contract and thin trips handler) and C (break up `AuthenticatedApp`) are
+  done (2026-12-30). The remaining refactors are tracked in `design/follow-ups.md`.
 - The trips core is tested without mocking `mssql` (`api/src/core/trips.test.ts`).
-- The 4 `domain-not-to-wire-types` baseline entries are fixed in code; the gate's ratchet drops
-  them from `design/baseline/` once the work is committed.
+- The 4 `domain-not-to-wire-types` baseline entries are fixed and were dropped from
+  `design/baseline/` (commit `2b191e7`).

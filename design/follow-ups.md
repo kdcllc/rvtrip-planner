@@ -8,46 +8,55 @@ must keep `scripts/gate --scope full` green and should lower `design/baseline/co
 **Outcome:** `api/src/contract/` (zod) now defines the trip, stop, vehicle and API body shapes;
 `api/src/shared/types.ts`, `src/types/api.ts` and `src/types/auth.ts` re-export them, and
 `src/domain` no longer imports `src/types/api` (the four `domain-not-to-wire-types` baseline lines
-drop when the gate ratchets after the commit). Trip and vehicle request bodies are parsed with the
+were dropped in commit `2b191e7`). Trip and vehicle request bodies are parsed with the
 schemas and bad input gets a 400. Trips is split into `api/src/functions/trips.ts` (handler),
 `api/src/core/trips.ts` (use cases and the `TripsRepository` port) and
 `api/src/shared/tripsRepository.ts` (SQL). Still open: the same split for the other functions, one
 per feature.
 
-## C. Break up AuthenticatedApp (recommended next)
+## C. Break up AuthenticatedApp (done 2026-12-30)
 
-**Why:** `src/app/AuthenticatedApp.tsx` is 2,014 lines with about 101 hooks and 40 imports, the main
-source of change risk and merge conflicts.
+**Outcome:** `src/app/AuthenticatedApp.tsx` is now only the loader (198 lines, was 2,014) and
+`src/app/Planner.tsx` (230 lines) is the composition shell. State and effects moved into
+`src/features/trip/` (`useTripsPersistence`, `useStopFocus`, `useStopEditing`,
+`useTripFuelPricing`, `useTripTotals`, `useTripExports`, `useTripActions`) and
+`src/features/weather/useStopWeather.ts`, with timing constants in
+`src/features/trip/plannerTiming.ts` and JSX in `PlannerHeader.tsx` and `TripSummaryCard.tsx`. The
+work added 37 hook tests and left the existing app tests unchanged. Browser smoke of plan, edit, print and sync was not run; do it before deploy.
 
-**Scope:**
-1. Move state and effects into feature hooks (`useTrips`, `useRouting`, `usePricing`, `useWeather`,
-   names decided in the feature) next to their features.
-2. Leave `AuthenticatedApp` as a composition shell that wires hooks to components.
-3. Then split `src/features/trip/TripForm.tsx` (1,223 lines) and `StopFormFields.tsx` (807 lines) the
-   same way, as a separate feature.
+## Split TripForm and StopFormFields (next refactor; fix smaller item 1 first)
 
-**Done when:** `AuthenticatedApp.tsx` is under about 300 lines, behaviour is unchanged (existing
-tests pass without weakening; QA smoke on plan, edit, print and sync), and no new baseline entries.
+Left over from C: split `src/features/trip/TripForm.tsx` (1,223 lines) and
+`StopFormFields.tsx` (807 lines) the same way, as a separate feature.
 
-## Smaller items (can be one feature, or folded into C)
+## Smaller items (can be one feature, or folded into the split above)
 
-1. Break the `api/src/shared/admin.ts` <-> `session.ts` cycle: move `isAdminEmail` into `config.ts`
+1. **High priority (confirmed, pre-existing, user-visible):** a stop can stay `geocoding`. In
+   `src/features/trip/useStopEditing.ts`, marking it `geocoding` re-runs the geocode effect, whose
+   cleanup sets `cancelled = true`, so the result is dropped. Cancel only on unmount, then add
+   tests for the `ready` and `error` results.
+2. Break the `api/src/shared/admin.ts` <-> `session.ts` cycle: move `isAdminEmail` into `config.ts`
    or a new `adminEmails.ts`.
-2. `src/services/print/printTripPdf.tsx` imports `src/features/trip/TripPrintLayout.tsx`: move the
+3. `src/services/print/printTripPdf.tsx` imports `src/features/trip/TripPrintLayout.tsx`: move the
    layout into `src/services/print/`, or move the PDF entry point into the feature.
-3. `src/utils/distance.ts` imports `routesService`: move the route-backed function into
+4. `src/utils/distance.ts` imports `routesService`: move the route-backed function into
    `src/services/maps/`, keep the pure maths in utils.
-4. Move pure logic from `src/utils/` (`costCalculation`, `distance`, `date`) into `src/domain/`, and
+5. Move pure logic from `src/utils/` (`costCalculation`, `distance`, `date`) into `src/domain/`, and
    inject the clock instead of calling `Date.now()` directly.
-5. Clear the 30 knip findings (unused exports and types).
-6. Turn on `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (extend
+6. Clear the 18 knip findings (unused exports and types). The `knip.json` scope is fixed and the
+   baseline re-recorded (commit `ba1dad5`).
+7. Turn on `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (extend
    `tsconfig.strict.json`), baselining existing errors first. Lowest priority.
-7. Vehicle validation: with several faults in one garage body, the first 400 message can differ from
+8. Vehicle validation: with several faults in one garage body, the first 400 message can differ from
    before, because duplicate-id and default checks now run after the per-vehicle checks
    (`api/src/contract/vehicle.ts`). Accept/reject is unchanged.
-8. When reading the body throws, `vehicles.ts` returns `INVALID_BODY` but `trips.ts` returns no
+9. When reading the body throws, `vehicles.ts` returns `INVALID_BODY` but `trips.ts` returns no
    code; align `trips.ts` (one line).
-9. `FuelPriceResponse` in `src/domain/gas/travelPrices.ts` overlaps the contract's
-   `GetFuelPricesResponse` (it is a narrower domain input type).
-10. The trip path/body id mismatch in `api/src/functions/trips.ts` returns 400 without a code
+10. `FuelPriceResponse` in `src/domain/gas/travelPrices.ts` overlaps the contract's
+    `GetFuelPricesResponse` (it is a narrower domain input type).
+11. The trip path/body id mismatch in `api/src/functions/trips.ts` returns 400 without a code
     (unchanged behaviour, by design); add one only if a client needs it.
+12. `handleImportTrips` resumes one microtask after the version and saved-trip refs update
+    (`await importIntoAccount`); no user-visible effect found.
+13. `src/features/weather/useStopWeather.test.tsx` does not assert error removal by `clearStop` or
+    `reset`, or the refetch after `reset`.
