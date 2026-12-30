@@ -5,20 +5,27 @@ import type { Trip } from '../contract/trip'
 
 export type StoredTripRow = { data: string; version: number }
 
-/** Every method is scoped to the given user. */
+export type DeletedTripRow = { tripId: string; name: string; deletedAt: string }
+
+/** Every method is scoped to the given user. Reads never return soft-deleted trips. */
 export interface TripsRepository {
   /** Most recently changed first. */
   listRows(userId: string): Promise<StoredTripRow[]>
   findRow(userId: string, tripId: string): Promise<StoredTripRow | null>
   currentTripId(userId: string): Promise<string | null>
-  /** False when the trip id already exists. */
+  /** False when the trip id already exists. A soft-deleted row of that id is replaced. */
   create(userId: string, tripId: string, data: string): Promise<boolean>
-  /** The new version, or null when no row has `baseVersion`. */
+  /** The new version, or null when no live row has `baseVersion`. */
   replace(userId: string, tripId: string, data: string, baseVersion: number): Promise<number | null>
   remove(userId: string, tripId: string): Promise<void>
   /** False when the trip id already exists, including a lost race. */
   createIfAbsent(userId: string, tripId: string, data: string): Promise<boolean>
   setCurrentTripId(userId: string, tripId: string | null): Promise<void>
+  /** Hides the trip and clears a selection of it; false when no live row. */
+  softRemove(userId: string, tripId: string): Promise<boolean>
+  /** False when no soft-deleted row. */
+  restore(userId: string, tripId: string): Promise<boolean>
+  listDeleted(userId: string): Promise<DeletedTripRow[]>
 }
 
 export type PutResult = { kind: 'saved'; version: number } | { kind: 'conflict'; current: VersionedTrip | null }

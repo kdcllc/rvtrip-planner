@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TripStop } from '../../domain/trip/types'
-import { formatDateRange } from '../../utils/date'
+import { formatDateRange } from '../../domain/trip/date'
 import { TripTimeline } from './TripTimeline'
 
 const makeStop = (

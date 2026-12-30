@@ -1,4 +1,4 @@
-import { formatDistance } from '../../utils/distance'
+import { formatDistance } from '../../domain/trip/distance'
 import { FormSection } from './FormSection'
 import type { StopFormValues } from './StopFormFields'
 

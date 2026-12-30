@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl'
 import polyline from '@mapbox/polyline'
 import type { TripStop } from '../../domain/trip/types'
 import { computeRoute } from './routesService'
-import { formatDuration } from '../../utils/distance'
+import { formatDuration } from '../../domain/trip/distance'
 import {
   OSM_STYLE,
   createStopMarkerElement,

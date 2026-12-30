@@ -1,4 +1,4 @@
-import type { TripStop } from '../domain/trip/types'
+import type { TripStop } from './types'
 
 export const formatDateRange = (startDate: string, endDate: string) => {
   if (!startDate || !endDate) {
@@ -275,14 +275,14 @@ const isDatedStop = (stop: TripStop) => Boolean(stop.startDate && stop.endDate)
 
 export const getRelevantStopForDate = (
   stops: TripStop[],
-  referenceDate: Date = new Date()
+  now: Date
 ): TripStop | null => {
   const datedStops = stops.filter(isDatedStop).slice().sort(compareTripStopDates)
   if (datedStops.length === 0) {
     return null
   }
 
-  const referenceDateKey = toLocalDateKey(referenceDate)
+  const referenceDateKey = toLocalDateKey(now)
 
   const currentStop = datedStops.find(
     (stop: TripStop) => stop.startDate <= referenceDateKey && stop.endDate >= referenceDateKey
@@ -301,7 +301,7 @@ export const getRelevantStopForDate = (
 
 export const getRelevantStopIdForDate = (
   stops: TripStop[],
-  referenceDate: Date = new Date()
+  now: Date
 ) => {
-  return getRelevantStopForDate(stops, referenceDate)?.id ?? null
+  return getRelevantStopForDate(stops, now)?.id ?? null
 }

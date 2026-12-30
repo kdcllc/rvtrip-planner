@@ -7,14 +7,18 @@ import {
   buildStopPrices,
   planFuelPriceRequests,
   summariseBasis,
-  type FuelPriceResponse,
+  type FuelPriceSeries,
 } from '../../domain/gas/travelPrices'
 import { useVehicleSettingsContext } from '../../hooks/useVehicleSettings'
 import { useVehicleProfileSync } from '../../hooks/useVehicleProfileSync'
 import { gasPriceService } from '../../services/gas/gasPriceService'
 import { loadFuelPrices } from '../../services/gas/fuelPriceClient'
-import { calculateStopCostsWithPrices } from '../../utils/costCalculation'
+import { calculateStopCostsWithPrices } from '../../domain/trip/costCalculation'
 import type { useTripsPersistence } from './useTripsPersistence'
+import type { GetFuelPricesResponse } from '../../types/api'
+
+// Compile-time check: the API contract response must satisfy the domain input type.
+void (({} as GetFuelPricesResponse) satisfies FuelPriceSeries)
 
 type Params = {
   currentTrip: Trip | null | undefined
@@ -31,7 +35,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
   const gasPriceInFlight = useRef<Set<string>>(new Set())
   const fuelPriceInFlight = useRef<Set<string>>(new Set())
   const [fuelPriceResults, setFuelPriceResults] = useState<
-    Record<string, Pick<FuelPriceResponse, 'points' | 'latest'>>
+    Record<string, Pick<FuelPriceSeries, 'points' | 'latest'>>
   >({})
 
   const currentTripVehicleId = currentTrip?.vehicleId
@@ -111,7 +115,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
       if (fuelPriceInFlight.current.has(key)) continue
       fuelPriceInFlight.current.add(key)
 
-      const store = (value: Pick<FuelPriceResponse, 'points' | 'latest'>) =>
+      const store = (value: Pick<FuelPriceSeries, 'points' | 'latest'>) =>
         setFuelPriceResults((prev) => ({ ...prev, [key]: value }))
 
       loadFuelPrices(request.area, request.product, request.from, request.to)
@@ -127,7 +131,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
   }, [plannedFuelRequests])
 
   const fuelPriceResponses = useMemo(() => {
-    const responses: FuelPriceResponse[] = []
+    const responses: FuelPriceSeries[] = []
     for (const request of plannedFuelRequests) {
       const loaded = fuelPriceResults[`${request.area}|${request.product}|${request.from}|${request.to}`]
       if (loaded) responses.push({ area: request.area, product: request.product, ...loaded })

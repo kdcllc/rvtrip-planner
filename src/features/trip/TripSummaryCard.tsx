@@ -1,4 +1,4 @@
-import { formatDistance } from '../../utils/distance'
+import { formatDistance } from '../../domain/trip/distance'
 import type { useTripFuelPricing } from './useTripFuelPricing'
 import type { useTripTotals } from './useTripTotals'
 

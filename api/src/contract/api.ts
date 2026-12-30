@@ -15,6 +15,9 @@ export type ApiError = {
   code?: string
 }
 
+/** `code` values of the admin console's error responses. */
+export type AdminErrorCode = 'PROTECTED_ACCOUNT' | 'CONFIRMATION_MISMATCH' | 'NOT_FOUND' | 'INVITE_ALREADY_USED'
+
 // ---- GET /api/ping ----
 export type PingResponse = { ok: true }
 

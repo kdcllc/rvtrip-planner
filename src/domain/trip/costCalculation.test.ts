@@ -9,7 +9,7 @@ import {
   calculateNights,
   calculateStopCostsWithPrices,
 } from './costCalculation'
-import type { TripStop } from '../domain/trip/types'
+import type { TripStop } from './types'
 
 describe('costCalculation', () => {
   describe('calculateFuelCost', () => {

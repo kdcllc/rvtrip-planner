@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import polyline from '@mapbox/polyline'
 import type { TripStop } from '../../domain/trip/types'
 import type { MapBounds } from '../../services/campsiteSearch'
-import { formatDistance, formatDuration } from '../../utils/distance'
+import { formatDistance, formatDuration } from '../../domain/trip/distance'
 import { computeRoute } from '../../services/maps/routesService'
 import { useRoutesEnabled } from '../../hooks/useRoutesEnabled'
 import {

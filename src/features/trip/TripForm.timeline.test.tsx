@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TripStop } from '../../domain/trip/types'
-import { formatDateRange } from '../../utils/date'
+import { formatDateRange } from '../../domain/trip/date'
 
 vi.mock('../../services/geocoding/geocodingService', () => ({
   geocodeAddress: vi.fn(),

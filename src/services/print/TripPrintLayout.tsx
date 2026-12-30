@@ -1,8 +1,8 @@
 import './TripPrintLayout.css'
 import type { TripPrintData, TripWeatherSummary } from '../../domain/trip/print'
 import { hasStopDates } from '../../domain/trip/stopFields'
-import { formatDateRangeWithDays, formatTime } from '../../utils/date'
-import { formatDistance } from '../../utils/distance'
+import { formatDateRangeWithDays, formatTime } from '../../domain/trip/date'
+import { formatDistance } from '../../domain/trip/distance'
 
 type TripPrintLayoutProps = {
   data: TripPrintData

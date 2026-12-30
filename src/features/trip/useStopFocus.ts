@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Trip, TripStop } from '../../domain/trip/types'
 import type { MapBounds } from '../../services/campsiteSearch'
-import { getRelevantStopIdForDate } from '../../utils/date'
+import { getRelevantStopIdForDate } from '../../domain/trip/date'
 import type { TripFormRef } from './TripForm'
 
 const getTodayKey = () => {

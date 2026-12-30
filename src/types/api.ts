@@ -1,5 +1,22 @@
 // Wire shapes for the web app, re-exported from the shared API contract.
 export type {
+  AdminAuditAction,
+  AdminAuditEntry,
+  AdminInviteCodeSummary,
+  AdminPutTripRequest,
+  AdminSystemStatus,
+  AdminUserStatus,
+  AdminUserSummary,
+  AdminUserTripsResponse,
+  DeleteAdminTripRequest,
+  DeleteAdminUserRequest,
+  ListAdminAuditQuery,
+  ListAdminAuditResponse,
+  ListAdminInviteCodesResponse,
+  ListAdminUsersResponse,
+} from '@contract/admin'
+export type {
+  AdminErrorCode,
   AdminInviteRequest,
   ApiError,
   CreateAdminInvite,

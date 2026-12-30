@@ -95,8 +95,8 @@ vi.mock('../services/print/printTripPdf', () => ({ downloadTripPdf: vi.fn() }))
 vi.mock('../services/gas/gasPriceService', () => ({
   gasPriceService: { getPriceForState: vi.fn().mockResolvedValue({ pricePerGallon: 4 }) },
 }))
-vi.mock('../utils/costCalculation', async (importActual) => {
-  const actual = await importActual<typeof import('../utils/costCalculation')>()
+vi.mock('../domain/trip/costCalculation', async (importActual) => {
+  const actual = await importActual<typeof import('../domain/trip/costCalculation')>()
   return { ...actual, calculateStopCostsWithPrices: mocks.costSpy }
 })
 

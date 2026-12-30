@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isDevMode } from '../config/env'
 import { APP_VERSION } from '../config/version'
 import { fetchDeployedVersion, isNewVersion } from '../services/version/versionCheck'
 
@@ -17,7 +18,7 @@ export function useVersionCheck(options: UseVersionCheckOptions = {}): {
   updateAvailable: boolean
   reload: () => void
 } {
-  const { enabled = !import.meta.env.DEV, intervalMs = VERSION_POLL_INTERVAL_MS } = options
+  const { enabled = !isDevMode(), intervalMs = VERSION_POLL_INTERVAL_MS } = options
   const [updateAvailable, setUpdateAvailable] = useState(false)
 
   useEffect(() => {

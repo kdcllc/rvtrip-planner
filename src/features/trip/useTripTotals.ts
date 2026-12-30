@@ -6,7 +6,7 @@ import {
   calculateTripTotalActualGasCost,
   calculateTripTotalActualFoodCost,
   calculateTripTotalActualMiscCost,
-} from '../../utils/costCalculation'
+} from '../../domain/trip/costCalculation'
 
 const formatDeltaCurrency = (value: number): string => {
   if (value > 0) {

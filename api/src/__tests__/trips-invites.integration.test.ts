@@ -174,10 +174,12 @@ function installFakeDb() {
       const r = h.trips.get(tk())
       return rs(r ? [r] : [])
     }
-    if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+VALUES/.test(text)) {
-      if (h.trips.has(tk())) throw Object.assign(new Error('duplicate key'), { number: 2627 })
-      h.trips.set(tk(), { data: v('data') as string, version: 1 })
-      return rs([])
+    if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+SELECT [\s\S]*WHERE NOT EXISTS[\s\S]*UPDATE dbo\.user_trips[\s\S]*deleted_at IS NOT NULL/.test(text)) {
+      // rowsAffected is [inserted, revived]; a live row is left alone and reports [0, 0].
+      const r = h.trips.get(tk()) as { data: string; version: number; deleted?: boolean } | undefined
+      const revived = r?.deleted === true
+      if (!r || revived) h.trips.set(tk(), { data: v('data') as string, version: 1 })
+      return { recordset: [], rowsAffected: [r ? 0 : 1, revived ? 1 : 0] }
     }
     if (/^UPDATE dbo\.user_trips\s+SET data/.test(text)) {
       const r = h.trips.get(tk())

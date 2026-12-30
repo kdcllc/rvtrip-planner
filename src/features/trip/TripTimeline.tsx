@@ -5,7 +5,7 @@ import {
   getDateMarkersForRange,
   getStopDatePosition,
   formatDateRange,
-} from '../../utils/date'
+} from '../../domain/trip/date'
 import './TripTimeline.css'
 
 type TripTimelineProps = {

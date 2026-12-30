@@ -5,7 +5,7 @@ import { useRoutesEnabled } from '../../hooks/useRoutesEnabled'
 import { geocodeAddress } from '../../services/geocoding/geocodingService'
 import { createOpenSourceRoutingProvider } from '../../services/maps/openSourceRouting'
 import { setRoutingProvider } from '../../services/maps/routesService'
-import { calculateTripDistances } from '../../utils/distance'
+import { calculateTripDistances } from '../../services/maps/tripDistances'
 
 const geocodeKey = (stop: TripStop) => `${stop.id}\u0000${stop.address}`
 

@@ -1,4 +1,4 @@
-import type { TripStop } from '../domain/trip/types'
+import type { TripStop } from './types'
 
 /**
  * Calculate fuel cost between two points
