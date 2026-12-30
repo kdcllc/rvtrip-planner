@@ -1,30 +1,18 @@
 knip|knip-unused-exported-types|src/domain/gas/travelPrices.ts|PriceBasis
 knip|knip-unused-exported-types|src/domain/trip/types.ts|ReservationStatus, TripStopSource
-knip|knip-unused-exported-types|src/hooks/themeContext.ts|Theme
-knip|knip-unused-exported-types|src/hooks/useVehicleSettings.ts|VehicleSettings, VehicleSettingsContextValue
-knip|knip-unused-exported-types|src/services/campsiteSearch.ts|MapBounds
+knip|knip-unused-exported-types|src/hooks/useVehicleSettings.ts|VehicleSettings
 knip|knip-unused-exported-types|src/services/geocoding/autocompleteService.ts|AutocompleteSuggestion
-knip|knip-unused-exported-types|src/services/geocoding/geocodingService.ts|GeocodingProvider, GeocodingResult
-knip|knip-unused-exported-types|src/types/api.ts|ApiError, InviteRequestStatus, PutVehiclesRequest
-knip|knip-unused-exported-types|src/utils/date.ts|DateMarker
+knip|knip-unused-exported-types|src/services/geocoding/geocodingService.ts|GeocodingProvider
+knip|knip-unused-exported-types|src/types/api.ts|ApiError, PutVehiclesRequest
 knip|knip-unused-exported-types|src/utils/distance.ts|DistanceResult
-knip|knip-unused-exports|src/hooks/useRoutesEnabled.ts|useRoutesEnabled
-knip|knip-unused-exports|src/hooks/useTheme.ts|useTheme
-knip|knip-unused-exports|src/hooks/useVehicleSettings.ts|VehicleSettingsContext
+knip|knip-unused-exports|src/hooks/AuthProvider.tsx|MAX_WAKE_RETRIES
 knip|knip-unused-exports|src/hooks/useVersionCheck.ts|VERSION_POLL_INTERVAL_MS
 knip|knip-unused-exports|src/services/auth/apiClient.ts|apiRequest
-knip|knip-unused-exports|src/services/calendar/calendarService.ts|downloadICalendar
-knip|knip-unused-exports|src/services/campsiteSearch.ts|extractStateFromAddress, generateCampendiumUrl, generateFreeCampsitesUrl, generateHipcampUrl, generateRVLifeUrl, generateRVParkyUrl, openExternalLink
-knip|knip-unused-exports|src/services/gas/fuelPriceClient.ts|loadFuelPrices
-knip|knip-unused-exports|src/services/gas/gasPriceService.ts|gasPriceService
+knip|knip-unused-exports|src/services/campsiteSearch.ts|extractStateFromAddress
 knip|knip-unused-exports|src/services/geocoding/autocompleteService.ts|createOpenSourceAutocompleteProvider
-knip|knip-unused-exports|src/services/geocoding/geocodingService.ts|createOpenSourceGeocodingProvider, geocodeAddress
-knip|knip-unused-exports|src/services/maps/routesService.ts|setRoutingProvider
-knip|knip-unused-exports|src/services/maps/staticMapCapture.ts|captureMapAsDataUrl
+knip|knip-unused-exports|src/services/geocoding/geocodingService.ts|createOpenSourceGeocodingProvider
 knip|knip-unused-exports|src/services/tripFile/tripFile.ts|TRIPS_BACKUP_KIND, TRIPS_BACKUP_VERSION
-knip|knip-unused-exports|src/services/weather/weatherService.ts|makeForecastCacheKey
 knip|knip-unused-exports|src/types/api.ts|VEHICLES_BODY_MAX_BYTES, VEHICLE_ID_MAX_LENGTH
 knip|knip-unused-exports|src/utils/costCalculation.ts|calculateStopCosts
-knip|knip-unused-exports|src/utils/date.ts|formatDate, formatDateRangeWithDays, formatTime, getDateMarkersForRange
-knip|knip-unused-exports|src/utils/distance.ts|calculateTripDistances, fetchDistanceBetweenStops, formatDistance
-knip|knip-unused-exports|src/utils/print.ts|buildTripPrintStops, calculateTotalDistanceMeters
+knip|knip-unused-exports|src/utils/date.ts|formatDate
+knip|knip-unused-exports|src/utils/distance.ts|fetchDistanceBetweenStops
