@@ -29,13 +29,14 @@ export function useTripActions({
     async (trips: Trip[]): Promise<{ ok: true } | { ok: false; error: string }> => {
       const result = await importIntoAccount(trips)
       if (!result.ok) return result
-      const { added, skippedCount } = result
+      const { added, skippedCount, markSaved } = result
       if (added.length > 0) {
         setTripsState((prev) => {
           const known = new Set(prev.trips.map((trip) => trip.id))
           const fresh = added.filter((trip) => !known.has(trip.id))
           return { trips: [...prev.trips, ...fresh], currentTripId: added[0].id }
         })
+        markSaved?.()
         resetWeather()
         resetFocus()
       }

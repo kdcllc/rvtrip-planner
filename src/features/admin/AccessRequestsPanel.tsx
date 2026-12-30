@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   createInvite,
   declineInvite,
@@ -36,21 +37,44 @@ const formatDate = (iso: string | null): string => {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString()
 }
 
+// Two spans keep the headline findable on its own while the whole message is still read out.
+const inviteAnnouncement = (email: string, emailSent: boolean): ReactNode => (
+  <>
+    <span>{emailSent ? `Invite sent to ${email}` : `Invite link created for ${email}`}</span>{' '}
+    <span>
+      {emailSent
+        ? 'You can also copy the link, shown only once.'
+        : 'The email was not sent, so send the link yourself.'}
+    </span>
+  </>
+)
+
 interface InviteLinkInfo {
   email: string
   link: string
   emailSent: boolean
 }
 
-function InviteLinkPanel({ info, onDone }: { info: InviteLinkInfo; onDone: () => void }) {
+interface InviteLinkPanelProps {
+  info: InviteLinkInfo
+  onDone: () => void
+  announce: (message: string) => void
+}
+
+function InviteLinkPanel({ info, onDone, announce }: InviteLinkPanelProps) {
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(info.link)
       setCopied(true)
+      setCopyFailed(false)
     } catch {
+      inputRef.current?.focus()
       inputRef.current?.select()
+      setCopyFailed(true)
+      announce('Copy failed. The invite link is selected; copy it manually.')
     }
   }
   return (
@@ -76,61 +100,75 @@ function InviteLinkPanel({ info, onDone }: { info: InviteLinkInfo; onDone: () =>
           Done
         </button>
       </div>
+      {copyFailed && (
+        <p className="access-link-message">
+          Could not copy automatically. The link is selected, so copy it yourself.
+        </p>
+      )}
     </div>
   )
 }
 
-function EmailDeliverySection({ onSessionExpired }: { onSessionExpired: () => void }) {
+interface EmailDeliverySectionProps {
+  onSessionExpired: () => void
+  announce: (message: string) => void
+}
+
+function EmailDeliverySection({ onSessionExpired, announce }: EmailDeliverySectionProps) {
   const [sending, setSending] = useState(false)
   const [info, setInfo] = useState('')
   const [error, setError] = useState('')
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const fail = (message: string) => {
+    flushSync(() => setError(message))
+    errorRef.current?.focus()
+  }
   const send = async () => {
     if (sending) return
     setSending(true)
     setInfo('')
     setError('')
+    announce('')
     const result = await sendTestEmail()
     setSending(false)
     switch (result.kind) {
       case 'sent':
         setInfo(`Test email sent to ${result.sentTo} from ${result.sender}.`)
+        announce(`Email delivery: test email sent to ${result.sentTo} from ${result.sender}.`)
         break
       case 'rate-limited':
         setInfo('A test email was just sent. Try again in about a minute.')
+        announce('Email delivery: a test email went out moments ago. Wait a minute before retrying.')
         break
       case 'email-failed':
-        setError(`Test email failed: ${result.message}`)
+        fail(`Test email failed: ${result.message}`)
         break
       case 'session-expired':
         onSessionExpired()
         break
       case 'forbidden':
-        setError(ADMINS_ONLY)
+        fail(ADMINS_ONLY)
         break
       case 'conflict':
-        setError(`Conflict: ${result.message}`)
+        fail(`Conflict: ${result.message}`)
         break
       case 'database-waking':
-        setError('The database is waking up. Try again in a moment.')
+        fail('The database is waking up. Try again in a moment.')
         break
       default:
-        setError(result.message)
+        fail(result.message)
     }
   }
   return (
     <section className="access-email-section" aria-labelledby="access-email-title">
       <h3 id="access-email-title">Email delivery</h3>
       <p className="access-muted access-email-help">Sends a test email to your own address.</p>
-      <button type="button" className="ghost" disabled={sending} onClick={() => void send()}>
+      <button type="button" className="ghost" aria-disabled={sending} onClick={() => void send()}>
         {sending ? 'Sending…' : 'Send test email'}
       </button>
-      {info && (
-        <p className="access-email-result" role="status" aria-live="polite">
-          {info}
-        </p>
-      )}
+      {info && <p className="access-email-result">{info}</p>}
       {error && (
-        <p className="access-row-error access-email-result" role="alert">
+        <p ref={errorRef} tabIndex={-1} className="access-row-error access-email-result" role="alert">
           {error}
         </p>
       )}
@@ -146,7 +184,7 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState<ReactNode>('')
   const [inviteLink, setInviteLink] = useState<InviteLinkInfo | null>(null)
   const [formEmail, setFormEmail] = useState('')
   const [formName, setFormName] = useState('')
@@ -156,6 +194,7 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   const closeRef = useRef<HTMLButtonElement>(null)
   const onSessionExpiredRef = useRef(onSessionExpired)
   const onCloseRef = useRef(onClose)
+  const formErrorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     onSessionExpiredRef.current = onSessionExpired
     onCloseRef.current = onClose
@@ -220,9 +259,7 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
       case 'sent':
         setRequests((prev) => prev.map((r) => (r.id === result.request.id ? result.request : r)))
         setInviteLink({ email: req.email, link: result.inviteLink, emailSent: result.emailSent })
-        setAnnouncement(
-          result.emailSent ? `Invite sent to ${req.email}` : `Invite link created for ${req.email}`
-        )
+        setAnnouncement(inviteAnnouncement(req.email, result.emailSent))
         break
       case 'session-expired':
         onSessionExpiredRef.current()
@@ -241,16 +278,22 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
     }
   }
 
+  const failForm = (message: string) => {
+    flushSync(() => setFormError(message))
+    formErrorRef.current?.focus()
+  }
+
   const submitInvite = async (e: FormEvent) => {
     e.preventDefault()
     if (inviting) return
     const email = formEmail.trim()
     if (!email || !email.includes('@')) {
-      setFormError('Enter a valid email address')
+      failForm('Enter a valid email address')
       return
     }
     setFormError('')
     setInviting(true)
+    setAnnouncement('')
     const name = formName.trim()
     const result = await createInvite(name ? { email, name } : { email })
     setInviting(false)
@@ -264,24 +307,22 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
             : [result.request, ...prev]
         )
         setInviteLink({ email, link: result.inviteLink, emailSent: result.emailSent })
-        setAnnouncement(
-          result.emailSent ? `Invite sent to ${email}` : `Invite link created for ${email}`
-        )
+        setAnnouncement(inviteAnnouncement(email, result.emailSent))
         break
       case 'session-expired':
         onSessionExpiredRef.current()
         break
       case 'forbidden':
-        setFormError(ADMINS_ONLY)
+        failForm(ADMINS_ONLY)
         break
       case 'conflict':
-        setFormError(`${email} already has an account.`)
+        failForm(`${email} already has an account.`)
         break
       case 'database-waking':
-        setFormError('The database is waking up. Try again in a moment.')
+        failForm('The database is waking up. Try again in a moment.')
         break
       default:
-        setFormError(result.message)
+        failForm(result.message)
     }
   }
 
@@ -346,8 +387,10 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
         <button
           type="button"
           className="ghost"
-          disabled={busy}
-          onClick={() => void runAction(req, 'invite')}
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) void runAction(req, 'invite')
+          }}
         >
           {req.status === 'invited' ? 'Resend' : 'Send invite'}
         </button>
@@ -355,8 +398,10 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           <button
             type="button"
             className="ghost"
-            disabled={busy}
-            onClick={() => setConfirmId(req.id)}
+            aria-disabled={busy}
+            onClick={() => {
+              if (!busy) setConfirmId(req.id)
+            }}
           >
             Decline
           </button>
@@ -374,7 +419,8 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           type="email"
           required
           value={formEmail}
-          disabled={inviting}
+          readOnly={inviting}
+          aria-disabled={inviting}
           aria-invalid={formError ? true : undefined}
           aria-describedby={formError ? 'access-invite-error' : undefined}
           onChange={(e) => setFormEmail(e.target.value)}
@@ -386,15 +432,16 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           id="access-invite-name"
           type="text"
           value={formName}
-          disabled={inviting}
+          readOnly={inviting}
+          aria-disabled={inviting}
           onChange={(e) => setFormName(e.target.value)}
         />
       </div>
-      <button type="submit" disabled={inviting}>
+      <button type="submit" aria-disabled={inviting}>
         {inviting ? 'Inviting…' : 'Invite'}
       </button>
       {formError && (
-        <p id="access-invite-error" className="access-row-error access-form-error" role="alert">
+        <p ref={formErrorRef} tabIndex={-1} id="access-invite-error" className="access-row-error access-form-error" role="alert">
           {formError}
         </p>
       )}
@@ -511,9 +558,16 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
         </div>
         {loadState !== 'forbidden' && renderInviteForm()}
         {inviteLink && (
-          <InviteLinkPanel key={inviteLink.link} info={inviteLink} onDone={() => setInviteLink(null)} />
+          <InviteLinkPanel
+            key={inviteLink.link}
+            info={inviteLink}
+            onDone={() => setInviteLink(null)}
+            announce={setAnnouncement}
+          />
         )}
-        {loadState !== 'forbidden' && <EmailDeliverySection onSessionExpired={onSessionExpired} />}
+        {loadState !== 'forbidden' && (
+          <EmailDeliverySection onSessionExpired={onSessionExpired} announce={setAnnouncement} />
+        )}
         {renderBody()}
       </div>
     </div>

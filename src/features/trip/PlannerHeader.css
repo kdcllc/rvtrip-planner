@@ -1,0 +1,12 @@
+.signout-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+/* The action row does not wrap on wide screens; let it while the prompt is open. */
+.hero-actions:has(.signout-prompt) {
+  flex-wrap: wrap;
+}

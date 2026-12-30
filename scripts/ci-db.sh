@@ -38,7 +38,7 @@ conn_key() {
 load_connection_string() {
   SQL_CONNECTION_STRING="$(app_setting SQL_CONNECTION_STRING)"
   [ -n "$SQL_CONNECTION_STRING" ] && echo "::add-mask::$SQL_CONNECTION_STRING"
-  if [ -z "$SQL_CONNECTION_STRING" ] || [ "$SQL_CONNECTION_STRING" = "null" ]; then
+  if [ -z "$SQL_CONNECTION_STRING" ] || [ "$SQL_CONNECTION_STRING" = "null" ] || [ "$SQL_CONNECTION_STRING" = "None" ]; then
     fail "SQL_CONNECTION_STRING app setting is empty on Static Web App $SWA_NAME"
   fi
   export SQL_CONNECTION_STRING

@@ -77,7 +77,8 @@ function installFakeDb() {
       const id = `user-${h.nextId++}`
       users().set(id, { id, email: v('email') as string, password_hash: v('passwordHash') as string })
       c.used_at = new Date()
-      reqs().get(c.request_id)!.status = 'registered'
+      const request = reqs().get(c.request_id)
+      if (request) request.status = 'registered'
       return rs([{ id }])
     }
     if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*UPDATE dbo\.invite_codes/.test(text)) {
@@ -220,12 +221,11 @@ const trip = { id: 't1', name: 'Coast', stops: [{ id: 's1', label: 'Camp' }], cr
 const tripParams = { tripId: 't1' }
 const PASSWORD = 'a long enough password'
 
-const envKeys = ['APP_BASE_URL', 'INVITE_CODE', 'ADMIN_EMAILS', 'SESSION_SECRET'] as const
+const envKeys = ['APP_BASE_URL', 'ADMIN_EMAILS', 'SESSION_SECRET'] as const
 const savedEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]))
 
 beforeEach(() => {
   process.env.APP_BASE_URL = ORIGIN
-  process.env.INVITE_CODE = 'shared-fallback-code'
   process.env.ADMIN_EMAILS = ADMIN
   process.env.SESSION_SECRET = 'test-session-secret'
   for (const m of [h.users, h.sessions, h.trips, h.reqs, h.codes]) m.clear()
@@ -246,9 +246,20 @@ afterEach(() => {
   }
 })
 
+/** Registers with a freshly seeded single-use code, then drops it so tests see only their own codes. */
+async function registerWithCode(jar: Cookies, email: string) {
+  const code = 'seeded-single-use-code'
+  codes().set(hashInviteCode(code), {
+    request_id: 'seeded', expires_at: new Date('2026-04-01T00:00:00Z'), used_at: null, revoked: false,
+  })
+  const res = await register(mkReq('POST', jar, { email, password: PASSWORD, inviteCode: code }))
+  codes().delete(hashInviteCode(code))
+  return res
+}
+
 async function registerAdmin(): Promise<Cookies> {
   const jar = anon()
-  const res = await register(mkReq('POST', jar, { email: ADMIN, password: PASSWORD, inviteCode: 'shared-fallback-code' }))
+  const res = await registerWithCode(jar, ADMIN)
   expect(res.status).toBe(201)
   expect(res.jsonBody).toMatchObject({ user: { email: ADMIN, isAdmin: true } })
   absorb(jar, res)
@@ -367,7 +378,7 @@ describe('request invite -> admin invite -> register -> save trip', () => {
   it('createInvite refuses a signed-out caller (401) and a non-admin (403) and sends nothing', async () => {
     expect((await createInvite(mkReq('POST', anon(), { email: 'dana@example.com' }))).status).toBe(401)
     const jar = anon()
-    const reg = await register(mkReq('POST', jar, { email: 'u@example.com', password: PASSWORD, inviteCode: 'shared-fallback-code' }))
+    const reg = await registerWithCode(jar, 'u@example.com')
     expect(reg.status).toBe(201)
     absorb(jar, reg)
     expect((await createInvite(mkReq('POST', jar, { email: 'dana@example.com' }))).status).toBe(403)

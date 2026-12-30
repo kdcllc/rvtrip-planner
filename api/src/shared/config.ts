@@ -1,4 +1,4 @@
-// Application settings, read from process.env (the six required app settings provisioned by infra, plus optional ADMIN_EMAILS and EIA_API_KEY).
+// Application settings, read from process.env (the five required app settings provisioned by infra, plus optional ADMIN_EMAILS and EIA_API_KEY).
 // Values are secrets in several cases: this module never logs, echoes or serialises them,
 // and error messages name only the missing VARIABLE, never a value.
 
@@ -8,7 +8,6 @@ export const SETTING_NAMES = [
   'ACS_CONNECTION_STRING',
   'ACS_SENDER_ADDRESS',
   'APP_BASE_URL',
-  'INVITE_CODE',
 ] as const
 
 export type SettingName = (typeof SETTING_NAMES)[number]

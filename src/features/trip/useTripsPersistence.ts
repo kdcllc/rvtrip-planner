@@ -25,7 +25,8 @@ type SaveBanner =
   | { kind: 'retrying' }
   | { kind: 'error'; message: string }
 
-type FlushOutcome = 'session-expired' | undefined
+/** 'saved' also covers "nothing pending"; 'retryable' has a retry scheduled; 'failed' does not. */
+type FlushOutcome = 'saved' | 'retryable' | 'failed' | 'session-expired'
 
 type UseTripsPersistenceOptions = {
   initialState: TripsState
@@ -38,8 +39,29 @@ type UseTripsPersistenceOptions = {
 }
 
 type ImportOutcome =
-  | { ok: true; added: Trip[]; skippedCount: number }
+  // markSaved records `added` as persisted; call it in the same step that adds them to state.
+  | { ok: true; added: Trip[]; skippedCount: number; markSaved?: () => void }
   | { ok: false; error: string }
+
+/** Overlays saves confirmed while a load was in flight, so the older load cannot undo them. */
+function withNewerSaves(
+  loaded: VersionedTrip[],
+  versionsBeforeLoad: Record<string, number>,
+  versions: Record<string, number>,
+  savedTrips: Map<string, Trip>,
+): VersionedTrip[] {
+  const listed = loaded.map((entry) => {
+    const trip = savedTrips.get(entry.trip.id)
+    const version = versions[entry.trip.id]
+    return trip && version > entry.version ? { ...entry, trip, version } : entry
+  })
+  const listedIds = new Set(loaded.map((entry) => entry.trip.id))
+  for (const [id, version] of Object.entries(versions)) {
+    const trip = savedTrips.get(id)
+    if (trip && !(id in versionsBeforeLoad) && !listedIds.has(id)) listed.push({ trip, version })
+  }
+  return listed
+}
 
 /**
  * Owns the trips state and everything that saves and syncs it with the server.
@@ -57,6 +79,7 @@ export function useTripsPersistence({
   const [hasUnsaved, setHasUnsaved] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
+  const [signOutPrompt, setSignOutPrompt] = useState<{ retryFailed: boolean } | null>(null)
 
   // Per-trip auto-save. A trip is "dirty" while its object differs from the last object the
   // server confirmed; dirty trips, pending deletes and selection changes are flushed after a
@@ -73,7 +96,14 @@ export function useTripsPersistence({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryAttemptRef = useRef(0)
   const inFlightRef = useRef<Promise<FlushOutcome> | null>(null)
-  const flushRef = useRef<() => Promise<FlushOutcome>>(async () => undefined)
+  const flushRef = useRef<() => Promise<FlushOutcome>>(async () => 'saved')
+  // Trips whose first save is in flight, and those of them deleted before it resolved.
+  const creatingRef = useRef<Set<string>>(new Set())
+  const deletedWhileCreatingRef = useRef<Set<string>>(new Set())
+  // While a sync is loading, the retry timer must not change the refs the merge reads.
+  const loadingRef = useRef(false)
+  const retrySkippedRef = useRef(false)
+  const signOutAttemptRef = useRef(0)
   const unmountedRef = useRef(false)
   const onSessionExpiredRef = useRef(onSessionExpired)
   useEffect(() => {
@@ -90,6 +120,17 @@ export function useTripsPersistence({
     () => hasDirtyTrips() || latestStateRef.current.currentTripId !== savedSelectionRef.current,
     [hasDirtyTrips],
   )
+
+  const scheduleRetry = useCallback((retryAfterMs?: number) => {
+    const attempt = retryAttemptRef.current
+    retryAttemptRef.current += 1
+    const delay = Math.min(retryAfterMs ?? RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS)
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null
+      if (loadingRef.current) retrySkippedRef.current = true
+      else void flushRef.current()
+    }, delay)
+  }, [])
 
   const runFlush = useCallback(async (): Promise<FlushOutcome> => {
     if (retryTimerRef.current) {
@@ -112,18 +153,24 @@ export function useTripsPersistence({
       return 'session-expired'
     }
 
-    for (const id of [...pendingDeletesRef.current]) {
+    // False means the pass must stop: the session expired.
+    const sendDelete = async (id: string): Promise<boolean> => {
       const result = await deleteTrip(id)
       if (result.kind === 'saved') {
         pendingDeletesRef.current.delete(id)
         delete versionsRef.current[id]
         savedTripsRef.current.delete(id)
       } else if (result.kind === 'session-expired') {
-        return expired()
+        return false
       } else {
         failRetry(result)
-        break
       }
+      return true
+    }
+
+    for (const id of [...pendingDeletesRef.current]) {
+      if (!(await sendDelete(id))) return expired()
+      if (retry) break
     }
 
     if (!retry) {
@@ -131,15 +178,28 @@ export function useTripsPersistence({
         (trip) => savedTripsRef.current.get(trip.id) !== trip && !(trip.id in conflictsRef.current),
       )
       for (const trip of dirtyTrips) {
-        const result = await saveTrip(trip, versionsRef.current[trip.id] ?? null)
-        if (result.kind === 'saved') {
+        // Deleted while an earlier save of this pass was in flight: saving would bring it back.
+        if (!latestStateRef.current.trips.some((t) => t.id === trip.id)) continue
+        const baseVersion = versionsRef.current[trip.id] ?? null
+        if (baseVersion === null) creatingRef.current.add(trip.id)
+        const result = await saveTrip(trip, baseVersion).finally(() => {
+          creatingRef.current.delete(trip.id)
+        })
+        const deleted = deletedWhileCreatingRef.current.delete(trip.id)
+        if (deleted && (result.kind === 'saved' || (result.kind === 'conflict' && result.current))) {
+          pendingDeletesRef.current.add(trip.id)
+          if (!(await sendDelete(trip.id))) return expired()
+          if (retry) break
+        } else if (result.kind === 'saved') {
           versionsRef.current[trip.id] = result.version
           savedTripsRef.current.set(trip.id, trip)
+        } else if (result.kind === 'session-expired') {
+          return expired()
+        } else if (deleted) {
+          continue
         } else if (result.kind === 'conflict') {
           conflictsRef.current = { ...conflictsRef.current, [trip.id]: result.current }
           if (!unmountedRef.current) setConflicts(conflictsRef.current)
-        } else if (result.kind === 'session-expired') {
-          return expired()
         } else if (result.kind === 'database-waking' || result.retryable) {
           failRetry(result)
           break
@@ -163,23 +223,22 @@ export function useTripsPersistence({
       }
     }
 
-    if (unmountedRef.current) return undefined
+    const outcome: FlushOutcome = retry
+      ? 'retryable'
+      : hardError || hasDirtyTrips()
+        ? 'failed'
+        : 'saved'
+    if (unmountedRef.current) return outcome
     setHasUnsaved(hasDirtyTrips())
     if (retry) {
-      const attempt = retryAttemptRef.current
-      retryAttemptRef.current += 1
-      const delay = Math.min(retryAfterMs ?? RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS)
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null
-        void flushRef.current()
-      }, delay)
+      scheduleRetry(retryAfterMs)
       setSaveBanner({ kind: waking ? 'waking' : 'retrying' })
     } else {
       retryAttemptRef.current = 0
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
     }
-    return undefined
-  }, [hasDirtyTrips])
+    return outcome
+  }, [hasDirtyTrips, scheduleRetry])
 
   // Serialises flushes: a caller arriving mid-flush waits, then runs its own pass.
   const flush = useCallback(async (): Promise<FlushOutcome> => {
@@ -188,7 +247,7 @@ export function useTripsPersistence({
       if (!unmountedRef.current) {
         setSaveBanner({ kind: 'error', message: 'Could not save your trips.' })
       }
-      return undefined
+      return 'failed'
     })
     inFlightRef.current = run
     try {
@@ -202,8 +261,7 @@ export function useTripsPersistence({
     flushRef.current = flush
   }, [flush])
 
-  // Sign out: flush any unsaved work BEFORE logging out (the cookie dies with logout).
-  const handleSignOutClick = useCallback(async () => {
+  const clearTimers = useCallback(() => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -212,12 +270,46 @@ export function useTripsPersistence({
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
     }
-    if (needsSave()) {
-      const outcome = await flush()
-      if (outcome === 'session-expired') return
-    }
+  }, [])
+
+  // Sign out: flush any unsaved work BEFORE logging out (the cookie dies with logout). If some
+  // of it cannot be saved, ask instead of dropping it.
+  const attemptSignOut = useCallback(
+    async (isRetry: boolean) => {
+      const attempt = (signOutAttemptRef.current += 1)
+      clearTimers()
+      if (needsSave() || inFlightRef.current) {
+        const outcome = await flush()
+        if (outcome === 'session-expired') return
+        // Cancelled or superseded while saving.
+        if (attempt !== signOutAttemptRef.current) return
+        if (outcome !== 'saved') {
+          setSignOutPrompt({ retryFailed: isRetry })
+          return
+        }
+      }
+      setSignOutPrompt(null)
+      await onSignOut()
+    },
+    [clearTimers, flush, needsSave, onSignOut],
+  )
+
+  const handleSignOutClick = useCallback(() => attemptSignOut(false), [attemptSignOut])
+  const retrySignOut = useCallback(() => attemptSignOut(true), [attemptSignOut])
+
+  const signOutAnyway = useCallback(async () => {
+    signOutAttemptRef.current += 1
+    clearTimers()
+    setSignOutPrompt(null)
     await onSignOut()
-  }, [flush, needsSave, onSignOut])
+  }, [clearTimers, onSignOut])
+
+  const cancelSignOut = useCallback(() => {
+    signOutAttemptRef.current += 1
+    setSignOutPrompt(null)
+    // Sign-out stopped the pending timers; keep unsaved work moving.
+    if (needsSave() && !retryTimerRef.current && !inFlightRef.current) void flush()
+  }, [flush, needsSave])
 
   useEffect(() => {
     latestStateRef.current = tripsState
@@ -312,6 +404,7 @@ export function useTripsPersistence({
       const report = (message: string) => {
         if (!unmountedRef.current) setSyncMessage(message)
       }
+      let retryPaused = false
       try {
         if (saveTimerRef.current) {
           clearTimeout(saveTimerRef.current)
@@ -321,6 +414,13 @@ export function useTripsPersistence({
         if (outcome === 'session-expired') return
         if (mode === 'auto' && needsSave()) return
 
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current)
+          retryTimerRef.current = null
+          retryPaused = true
+        }
+        loadingRef.current = true
+        const versionsBeforeLoad = { ...versionsRef.current }
         const snapshot = latestStateRef.current
         let result = await loadTrips()
         for (let wake = 0; result.kind === 'database-waking' && wake < MAX_WAKE_RETRIES; wake += 1) {
@@ -356,7 +456,15 @@ export function useTripsPersistence({
           savedTrips: savedTripsRef.current,
           versions: versionsRef.current,
           pendingDeletes: pendingDeletesRef.current,
-          server: { trips: result.trips, currentTripId: result.currentTripId },
+          server: {
+            trips: withNewerSaves(
+              result.trips,
+              versionsBeforeLoad,
+              versionsRef.current,
+              savedTripsRef.current,
+            ),
+            currentTripId: result.currentTripId,
+          },
         })
         versionsRef.current = merged.versions
         savedTripsRef.current = merged.savedTrips
@@ -367,6 +475,7 @@ export function useTripsPersistence({
             : result.currentTripId
         conflictsRef.current = {}
         setConflicts({})
+        latestStateRef.current = merged.state
         setTripsState(merged.state)
 
         if (merged.overwritten.length > 0) {
@@ -379,12 +488,25 @@ export function useTripsPersistence({
           )
         }
       } finally {
+        loadingRef.current = false
+        if (retrySkippedRef.current) {
+          retrySkippedRef.current = false
+          retryPaused = true
+        }
+        if (retryPaused && !retryTimerRef.current && !unmountedRef.current) {
+          if (needsSave()) {
+            scheduleRetry()
+          } else {
+            retryAttemptRef.current = 0
+            setSaveBanner({ kind: 'none' })
+          }
+        }
         syncRunningRef.current = false
         lastSyncAtRef.current = Date.now()
         if (!unmountedRef.current) setIsSyncing(false)
       }
     },
-    [flush, needsSave],
+    [flush, needsSave, scheduleRetry],
   )
 
   // Auto-sync when the tab regains focus. Never on mount, never from timers, and only when
@@ -418,6 +540,9 @@ export function useTripsPersistence({
       // Only trips the server knows about need a DELETE; the flush retries it until it succeeds.
       if (tripId in versionsRef.current) {
         pendingDeletesRef.current.add(tripId)
+      } else if (creatingRef.current.has(tripId)) {
+        // The DELETE is sent once the first save resolves.
+        deletedWhileCreatingRef.current.add(tripId)
       }
       if (tripId in conflictsRef.current) clearConflict(tripId)
     },
@@ -439,11 +564,13 @@ export function useTripsPersistence({
     }
     const importedIds = new Set(result.imported)
     const added = trips.filter((trip) => importedIds.has(trip.id))
-    for (const trip of added) {
-      versionsRef.current[trip.id] = 1
-      savedTripsRef.current.set(trip.id, trip)
+    const markSaved = () => {
+      for (const trip of added) {
+        versionsRef.current[trip.id] = 1
+        savedTripsRef.current.set(trip.id, trip)
+      }
     }
-    return { ok: true, added, skippedCount: result.skipped.length }
+    return { ok: true, added, skippedCount: result.skipped.length, markSaved }
   }, [])
 
   return {
@@ -457,6 +584,10 @@ export function useTripsPersistence({
     flush,
     syncTrips,
     handleSignOutClick,
+    signOutPrompt,
+    retrySignOut,
+    signOutAnyway,
+    cancelSignOut,
     handleKeepMine,
     handleLoadSaved,
     recordTripDelete,

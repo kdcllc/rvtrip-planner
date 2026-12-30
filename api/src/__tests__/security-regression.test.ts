@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   current: new Map<string, string | null>(),
   queryFn: vi.fn(),
   sentLinks: [] as string[],
+  codes: new Set<string>(),
   reqs: [] as Array<{ email: string; name: string; ipHash: string }>,
   invitesSent: [] as string[],
   notified: [] as string[],
@@ -61,6 +62,7 @@ import { resetPassword } from '../functions/resetPassword'
 import { deleteTrip, getTrips, importTrips, putTrip, putTripSelection } from '../functions/trips'
 import { createInvite, declineInvite, listInviteRequests, sendInvite } from '../functions/adminInviteRequests'
 import { inviteRequests } from '../functions/inviteRequests'
+import { hashInviteCode } from '../shared/inviteCodes'
 import { getVehicles, putVehicles } from '../functions/vehicles'
 import { getFuelPrices } from '../functions/fuelPrices'
 import '../functions/adminTestEmail'
@@ -81,7 +83,15 @@ function installFakeDb() {
   h.queryFn.mockImplementation(async (text: string, p: Record<string, { value: unknown }> = {}) => {
     const v = (k: string) => p[k]?.value
     const rs = (rows: unknown[]) => ({ recordset: rows })
-    if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*DECLARE @req TABLE/.test(text)) return rs([{ id: null }])
+    if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*DECLARE @req TABLE/.test(text)) {
+      // Consume-and-register: single-use, nothing changes on an unknown code or duplicate email.
+      if (!h.codes.has(v('codeHash') as string)) return rs([{ id: null }])
+      if ([...users().values()].some((u) => u.email === v('email'))) throw Object.assign(new Error('dup'), { number: 2627 })
+      h.codes.delete(v('codeHash') as string)
+      const id = `user-${h.nextId++}`
+      users().set(id, { id, email: v('email'), password_hash: v('passwordHash'), failed_attempts: 0, locked_until: null })
+      return rs([{ id }])
+    }
     if (/^INSERT INTO dbo\.users/.test(text)) {
       if ([...users().values()].some((u) => u.email === v('email'))) throw Object.assign(new Error('dup'), { number: 2627 })
       const id = `user-${h.nextId++}`
@@ -248,10 +258,15 @@ const tripsBody = {
 const withTrip = <T,>(req: T, tripId = 't1') => Object.assign(req as object, { params: { tripId } }) as never
 const CREDS = { email: 'alice@example.com', password: 'correct horse battery' }
 const INVITE = 'let-me-in'
+/** Seeds a fresh single-use invite code and returns its plain value. */
+function issueCode(): string {
+  const code = `${INVITE}-${h.nextId}-${h.codes.size}`
+  h.codes.add(hashInviteCode(code))
+  return code
+}
 
 const savedEnv = {
   APP_BASE_URL: process.env.APP_BASE_URL,
-  INVITE_CODE: process.env.INVITE_CODE,
   SQL_CONNECTION_STRING: process.env.SQL_CONNECTION_STRING,
   ADMIN_EMAILS: process.env.ADMIN_EMAILS,
   SESSION_SECRET: process.env.SESSION_SECRET,
@@ -259,10 +274,9 @@ const savedEnv = {
 
 beforeEach(() => {
   process.env.APP_BASE_URL = ORIGIN
-  process.env.INVITE_CODE = INVITE
   delete process.env.ADMIN_EMAILS
   process.env.SESSION_SECRET = 'test-session-secret'
-  for (const m of [h.users, h.sessions, h.resets, h.trips, h.current]) m.clear()
+  for (const m of [h.users, h.sessions, h.resets, h.trips, h.current, h.codes]) m.clear()
   h.reqs.length = 0
   h.invitesSent.length = 0
   h.notified.length = 0
@@ -284,7 +298,7 @@ afterEach(() => {
 
 async function registerUser(email = CREDS.email, password = CREDS.password): Promise<{ id: string; jar: Cookies }> {
   const jar: Cookies = { csrf_token: 'seed-csrf' }
-  const res = await register(mkReq('POST', jar, { email, password, inviteCode: INVITE }))
+  const res = await register(mkReq('POST', jar, { email, password, inviteCode: issueCode() }))
   expect(res.status).toBe(201)
   absorb(jar, res)
   return { id: (res.jsonBody as { user: { id: string } }).user.id, jar }

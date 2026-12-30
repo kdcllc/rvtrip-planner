@@ -220,11 +220,10 @@ const tripsBody = {
 const withTrip = <T,>(req: T, tripId = 't1') => Object.assign(req as object, { params: { tripId } }) as never
 const CREDS = { email: 'alice@example.com', password: 'correct horse battery' }
 
-const savedEnv = { APP_BASE_URL: process.env.APP_BASE_URL, INVITE_CODE: process.env.INVITE_CODE, SQL_CONNECTION_STRING: process.env.SQL_CONNECTION_STRING }
+const savedEnv = { APP_BASE_URL: process.env.APP_BASE_URL, SQL_CONNECTION_STRING: process.env.SQL_CONNECTION_STRING }
 
 beforeEach(() => {
   process.env.APP_BASE_URL = ORIGIN
-  process.env.INVITE_CODE = 'let-me-in'
   for (const m of [h.users, h.sessions, h.resets, h.trips, h.current, h.codes, h.requestStatus]) m.clear()
   h.sentLinks.length = 0
   h.nextId = 1
@@ -240,10 +239,19 @@ afterEach(() => {
   }
 })
 
+/** Seeds a fresh single-use invite code and returns its plain value. */
+function issueCode(): string {
+  const code = `invite-${h.codes.size + 1}`
+  h.codes.set(hashInviteCode(code), {
+    request_id: `req-${code}`, expires_at: new Date('2026-04-01T00:00:00Z'), used_at: null, revoked: false, user: null,
+  })
+  return code
+}
+
 /** Registers the user, returning a fresh jar holding that session. */
 async function registerAndLogin(): Promise<Cookies> {
   const anon: Cookies = { csrf_token: 'seed-csrf' }
-  const reg = await register(mkReq('POST', anon, { ...CREDS, inviteCode: 'let-me-in' }))
+  const reg = await register(mkReq('POST', anon, { ...CREDS, inviteCode: issueCode() }))
   expect(reg.status).toBe(201)
   const jar: Cookies = { csrf_token: 'seed-csrf' }
   const res = await login(mkReq('POST', jar, CREDS))
@@ -256,7 +264,7 @@ describe('register -> login -> trips -> logout', () => {
   it('walks the full sequence and the logged-out session token is rejected afterwards', async () => {
     const jar: Cookies = { csrf_token: 'seed-csrf' }
 
-    const reg = await register(mkReq('POST', jar, { ...CREDS, inviteCode: 'let-me-in' }))
+    const reg = await register(mkReq('POST', jar, { ...CREDS, inviteCode: issueCode() }))
     expect(reg.status).toBe(201)
     absorb(jar, reg)
     expect(jar.session).toBeTruthy()
@@ -341,7 +349,7 @@ describe('single-use invite codes', () => {
 
   it('duplicate email does not burn the code', async () => {
     mkCode()
-    await register(mkReq('POST', { csrf_token: 'x' }, { ...CREDS, inviteCode: 'let-me-in' }))
+    await register(mkReq('POST', { csrf_token: 'x' }, { ...CREDS, inviteCode: issueCode() }))
     expect((await attempt(CREDS.email)).status).toBe(400)
     expect(h.codes.get(hashInviteCode('single-use'))!.used_at).toBeNull()
     expect((await attempt('fresh@example.com')).status).toBe(201)
@@ -384,7 +392,7 @@ describe('password reset revokes sessions', () => {
   it('does not touch the sessions of other users', async () => {
     const jar = await registerAndLogin()
     const other: Cookies = { csrf_token: 'x' }
-    const reg = await register(mkReq('POST', other, { email: 'bob@example.com', password: 'bobs long password', inviteCode: 'let-me-in' }))
+    const reg = await register(mkReq('POST', other, { email: 'bob@example.com', password: 'bobs long password', inviteCode: issueCode() }))
     absorb(other, reg)
 
     await forgotPassword(mkReq('POST', { csrf_token: 'x' }, { email: CREDS.email }))

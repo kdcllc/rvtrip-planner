@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import './PlannerHeader.css'
 import { TripSelector } from './TripSelector'
 import { ThemeToggle } from '../../components/common/ThemeToggle'
 import type { useTripActions } from './useTripActions'
@@ -34,6 +36,10 @@ export function PlannerHeader({
     flush,
     syncTrips,
     handleSignOutClick,
+    signOutPrompt,
+    retrySignOut,
+    signOutAnyway,
+    cancelSignOut,
     handleKeepMine,
     handleLoadSaved,
   } = persistence
@@ -52,6 +58,16 @@ export function PlannerHeader({
     exportTripPdf,
   } = tripExports
   const { handleSelectTrip, handleCreateTrip, handleRenameTrip, handleRequestDeleteTrip } = actions
+  const signOutRef = useRef<HTMLButtonElement>(null)
+  const retrySaveRef = useRef<HTMLButtonElement>(null)
+  const isPromptOpen = signOutPrompt !== null
+  useEffect(() => {
+    if (isPromptOpen) retrySaveRef.current?.focus()
+  }, [isPromptOpen])
+  const dismissSignOutPrompt = () => {
+    cancelSignOut()
+    signOutRef.current?.focus()
+  }
   return (
     <div className="hero-intro">
       <div className="hero-header">
@@ -149,9 +165,37 @@ export function PlannerHeader({
           type="button"
           onClick={() => void handleSignOutClick()}
           title={userEmail ?? undefined}
+          ref={signOutRef}
         >
           Sign out
         </button>
+        {signOutPrompt ? (
+          <div
+            className="signout-prompt"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') dismissSignOutPrompt()
+            }}
+          >
+            <span className="import-error" role="alert">
+              Some changes haven't been saved.
+              {signOutPrompt.retryFailed ? <span> Retry failed, they are still unsaved.</span> : null}
+            </span>
+            <button
+              className="ghost"
+              type="button"
+              ref={retrySaveRef}
+              onClick={() => void retrySignOut()}
+            >
+              Retry save
+            </button>
+            <button className="ghost" type="button" onClick={() => void signOutAnyway()}>
+              Sign out anyway
+            </button>
+            <button className="ghost" type="button" onClick={dismissSignOutPrompt}>
+              Cancel
+            </button>
+          </div>
+        ) : null}
         <button
           className="ghost"
           type="button"

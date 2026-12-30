@@ -29,6 +29,18 @@ describe('getAdminEmails', () => {
   })
 })
 
+describe('SETTING_NAMES', () => {
+  it('requires exactly the five provisioned settings (no shared invite code)', () => {
+    expect([...SETTING_NAMES]).toEqual([
+      'SQL_CONNECTION_STRING',
+      'SESSION_SECRET',
+      'ACS_CONNECTION_STRING',
+      'ACS_SENDER_ADDRESS',
+      'APP_BASE_URL',
+    ])
+  })
+})
+
 describe('getEiaApiKey', () => {
   const saved = { ...process.env }
   beforeEach(() => {

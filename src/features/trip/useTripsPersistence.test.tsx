@@ -1,0 +1,186 @@
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Trip, TripsState } from '../../domain/trip/types'
+import * as storage from '../../services/storage/tripStorage'
+import { RETRY_BASE_MS, SAVE_DEBOUNCE_MS } from './plannerTiming'
+import { useTripsPersistence } from './useTripsPersistence'
+
+vi.mock('../../services/storage/tripStorage', () => ({
+  loadTrips: vi.fn(),
+  saveTrip: vi.fn(),
+  deleteTrip: vi.fn(),
+  saveTripSelection: vi.fn(),
+  importTrips: vi.fn(),
+}))
+
+const saveTrip = vi.mocked(storage.saveTrip)
+const deleteTrip = vi.mocked(storage.deleteTrip)
+const loadTrips = vi.mocked(storage.loadTrips)
+
+const trip = (id: string, name = id) => ({ id, name, stops: [], updatedAt: 'old' }) as unknown as Trip
+const failure = { kind: 'error', message: 'offline', retryable: true } as const
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+const setup = () => {
+  const initialState: TripsState = { trips: [trip('t1')], currentTripId: 't1' }
+  const initialVersions = { t1: 1 }
+  const onSignOut = vi.fn()
+  const onSessionExpired = vi.fn()
+  const view = renderHook(() =>
+    useTripsPersistence({
+      initialState,
+      initialVersions,
+      savedSelection: 't1',
+      onSignOut,
+      onSessionExpired,
+    }),
+  )
+  const hook = () => view.result.current
+  const add = (next: Trip) =>
+    act(() => hook().setTripsState((prev) => ({ ...prev, trips: [...prev.trips, next] })))
+  const rename = (name: string) =>
+    act(() => hook().setTripsState((prev) => ({ ...prev, trips: [trip('t1', name)] })))
+  const remove = (id: string) =>
+    act(() => {
+      hook().recordTripDelete(id)
+      hook().setTripsState((prev) => ({ ...prev, trips: prev.trips.filter((t) => t.id !== id) }))
+    })
+  return { hook, add, rename, remove, onSignOut }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.resetAllMocks()
+  saveTrip.mockResolvedValue({ kind: 'saved', version: 2 })
+  deleteTrip.mockResolvedValue({ kind: 'saved' })
+  vi.mocked(storage.saveTripSelection).mockResolvedValue({ kind: 'saved' })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('delete during first save', () => {
+  it('sends the DELETE after the save resolves, and the trip stays gone', async () => {
+    const save = deferred<Awaited<ReturnType<typeof storage.saveTrip>>>()
+    saveTrip.mockReturnValueOnce(save.promise)
+    const view = setup()
+    view.add(trip('new'))
+    await advance(SAVE_DEBOUNCE_MS)
+    view.remove('new')
+    expect(deleteTrip).not.toHaveBeenCalled()
+    await act(async () => save.resolve({ kind: 'saved', version: 1 }))
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(deleteTrip.mock.calls).toEqual([['new']])
+    expect(view.hook().hasUnsaved).toBe(false)
+  })
+
+  it('sends no DELETE for a never-saved trip with no save in flight', async () => {
+    const view = setup()
+    view.add(trip('new'))
+    view.remove('new')
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect(deleteTrip).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncTrips', () => {
+  const loaded = (version: number, name: string) => ({
+    kind: 'loaded' as const,
+    trips: [{ trip: trip('t1', name), version }],
+    currentTripId: 't1',
+  })
+
+  it('holds the retry timer while loading and retries afterwards if still dirty', async () => {
+    saveTrip.mockResolvedValue(failure)
+    const load = deferred<Awaited<ReturnType<typeof storage.loadTrips>>>()
+    loadTrips.mockReturnValueOnce(load.promise)
+    const view = setup()
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
+    act(() => void view.hook().syncTrips('manual'))
+    await advance(0)
+    const calls = saveTrip.mock.calls.length
+    await advance(RETRY_BASE_MS * 20)
+    expect(saveTrip).toHaveBeenCalledTimes(calls)
+    await act(async () => load.resolve({ kind: 'error', message: 'nope' }))
+    await advance(RETRY_BASE_MS * 20)
+    expect(saveTrip.mock.calls.length).toBeGreaterThan(calls)
+  })
+
+  it('does not overwrite a version saved during the load with the older loaded one', async () => {
+    saveTrip.mockResolvedValueOnce({
+      kind: 'conflict',
+      current: { trip: trip('t1', 'theirs'), version: 5 },
+    })
+    const load = deferred<Awaited<ReturnType<typeof storage.loadTrips>>>()
+    loadTrips.mockReturnValueOnce(load.promise)
+    const view = setup()
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
+    act(() => void view.hook().syncTrips('manual'))
+    await advance(0)
+    saveTrip.mockResolvedValue({ kind: 'saved', version: 6 })
+    await act(async () => view.hook().handleKeepMine('t1'))
+    await act(async () => load.resolve(loaded(5, 'theirs')))
+    expect(view.hook().tripsState.trips[0].name).toBe('mine')
+    view.rename('next')
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(saveTrip).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'next' }), 6)
+  })
+})
+
+describe('sign out', () => {
+  it('signs out at once when nothing is unsaved', async () => {
+    const view = setup()
+    await act(() => view.hook().handleSignOutClick())
+    expect(view.onSignOut).toHaveBeenCalledTimes(1)
+    expect(view.hook().signOutPrompt).toBeNull()
+  })
+
+  it('does not ask when the session expired', async () => {
+    saveTrip.mockResolvedValue({ kind: 'session-expired' })
+    const view = setup()
+    view.rename('mine')
+    await act(() => view.hook().handleSignOutClick())
+    expect(view.hook().signOutPrompt).toBeNull()
+    expect(view.onSignOut).not.toHaveBeenCalled()
+  })
+
+  it('asks after a hard failure', async () => {
+    saveTrip.mockResolvedValue({ kind: 'error', message: 'too big', retryable: false })
+    const view = setup()
+    view.rename('mine')
+    await act(() => view.hook().handleSignOutClick())
+    expect(view.hook().signOutPrompt).toEqual({ retryFailed: false })
+    expect(view.onSignOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('import', () => {
+  it('records imported trips as saved only when markSaved is called', async () => {
+    vi.mocked(storage.importTrips).mockResolvedValue({ kind: 'imported', imported: ['imp'], skipped: [] })
+    const view = setup()
+    const result = await act(() => view.hook().importIntoAccount([trip('imp')]))
+    if (!result.ok) throw new Error('import failed')
+    act(() => view.hook().recordTripDelete('imp'))
+    act(() => result.markSaved?.())
+    view.add(result.added[0])
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect(deleteTrip).not.toHaveBeenCalled()
+  })
+})
