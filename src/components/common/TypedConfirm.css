@@ -1,0 +1,43 @@
+.typed-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+}
+
+.typed-confirm p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.typed-confirm form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.typed-confirm label {
+  overflow-wrap: anywhere;
+}
+
+.typed-confirm input,
+.typed-confirm button {
+  min-height: 44px;
+}
+
+.typed-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.typed-confirm-danger {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+.typed-confirm-danger[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

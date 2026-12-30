@@ -18,7 +18,7 @@ import { ImportTripModal } from '../components/common/ImportTripModal'
 import { VersionLabel } from '../components/common/VersionLabel'
 import { FloatingActionButtons } from '../components/common/FloatingActionButtons'
 import { DeleteTripModal } from '../components/common/DeleteTripModal'
-import { AccessRequestsPanel } from '../features/admin/AccessRequestsPanel'
+import { AdminView } from '../features/admin/AdminView'
 import { useTripExports } from '../features/trip/useTripExports'
 
 type PlannerProps = {
@@ -107,8 +107,8 @@ export function Planner({
   const {
     showImportModal,
     setShowImportModal,
-    showAccessRequests,
-    setShowAccessRequests,
+    showAdmin,
+    setShowAdmin,
     setImportError,
     setImportStatus,
   } = tripExports
@@ -128,103 +128,108 @@ export function Planner({
     handleImportTrips,
   } = actions
   const [showVehicleSettings, setShowVehicleSettings] = useState(false)
+  const isAdminOpen = isAdmin && showAdmin
   return (
     <div className="app-shell">
-      <header className="hero">
-        <PlannerHeader
-          persistence={persistence}
-          tripExports={tripExports}
-          actions={actions}
-          hasStops={currentStops.length > 0}
-          isAdmin={isAdmin}
-          notice={notice}
-          userEmail={userEmail}
-          onOpenVehicleSettings={() => setShowVehicleSettings(true)}
-        />
-        <TripSummaryCard
-          stopCount={currentStops.length}
-          hasTrip={Boolean(currentTrip)}
-          totals={totals}
-          pricing={pricing}
-          onManageVehicles={() => setShowVehicleSettings(true)}
-        />
-      </header>
-
-      <main className="grid">
-        <section className="panel panel-map">
-          <TripMap
-            stops={currentStops}
-            onBoundsChange={setMapBounds}
-            onStopHover={handleStopHover}
-            onStopDoubleClick={handleStopDoubleClick}
-            highlightStopId={previewStopId ?? currentStopId}
-            focusRequest={mapFocusRequest}
-          />
-        </section>
-
-        <section className="panel panel-form">
-          <TripForm
-            ref={tripFormRef}
-            stops={currentStops}
-            onAddStop={addStop}
-            onRemoveStop={removeStop}
-            onUpdateStop={updateStop}
-            onReorderStop={reorderStops}
-            weatherByStopId={weatherByStopId}
-            weatherErrors={weatherErrors}
-            selectedStopIds={selectedStopIds}
-            onToggleStopSelection={toggleStopSelection}
-            onSelectAllStops={selectAllStops}
-            onClearStopSelection={clearStopSelection}
-            mapBounds={mapBounds}
-            currentStopId={currentStopId}
-            autoFocusStopId={preferredStopId}
-            autoFocusKey={stopDateSignature}
-            onCurrentStopChange={handleStopHover}
-            onSelectStop={handleSelectStop}
-            onPreviewStop={setPreviewStopId}
-          />
-        </section>
-      </main>
-      <VersionLabel />
-
-      <VehicleSettingsModal
-        isOpen={showVehicleSettings}
-        selectedVehicleId={tripVehicle.id}
-        gasPrice={startState ? gasPriceByState[startState] : undefined}
-        onClose={() => setShowVehicleSettings(false)}
-      />
-      <ImportTripModal
-        isOpen={showImportModal}
-        onImport={handleImportTrips}
-        onClose={() => setShowImportModal(false)}
-      />
-      {isAdmin && showAccessRequests ? (
-        <AccessRequestsPanel
-          onClose={() => setShowAccessRequests(false)}
+      {isAdminOpen ? (
+        <AdminView
+          currentUser={{ email: userEmail ?? '' }}
+          onBack={() => setShowAdmin(false)}
           onSessionExpired={() => notifySessionExpired()}
         />
       ) : null}
-      <DeleteTripModal
-        isOpen={Boolean(pendingDeleteTripId)}
-        tripName={
-          pendingDeleteTripId
-            ? tripsState.trips.find((t) => t.id === pendingDeleteTripId)?.name ?? 'Unknown trip'
-            : ''
-        }
-        stopCount={
-          pendingDeleteTripId
-            ? tripsState.trips.find((t) => t.id === pendingDeleteTripId)?.stops.length ?? 0
-            : 0
-        }
-        onConfirm={handleConfirmDeleteTrip}
-        onCancel={handleCancelDeleteTrip}
-      />
-      <FloatingActionButtons
-        onAddStop={handleAddStop}
-        onScrollToMap={handleScrollToMap}
-        showScrollToMap={!isMapVisible}
-      />
+      {/* Hidden rather than unmounted, so the planner keeps its state while Admin is open. */}
+      <div style={{ display: isAdminOpen ? 'none' : 'contents' }}>
+        <header className="hero">
+          <PlannerHeader
+            persistence={persistence}
+            tripExports={tripExports}
+            actions={actions}
+            hasStops={currentStops.length > 0}
+            isAdmin={isAdmin}
+            notice={notice}
+            userEmail={userEmail}
+            onOpenVehicleSettings={() => setShowVehicleSettings(true)}
+          />
+          <TripSummaryCard
+            stopCount={currentStops.length}
+            hasTrip={Boolean(currentTrip)}
+            totals={totals}
+            pricing={pricing}
+            onManageVehicles={() => setShowVehicleSettings(true)}
+          />
+        </header>
+
+        <main className="grid">
+          <section className="panel panel-map">
+            <TripMap
+              stops={currentStops}
+              onBoundsChange={setMapBounds}
+              onStopHover={handleStopHover}
+              onStopDoubleClick={handleStopDoubleClick}
+              highlightStopId={previewStopId ?? currentStopId}
+              focusRequest={mapFocusRequest}
+            />
+          </section>
+
+          <section className="panel panel-form">
+            <TripForm
+              ref={tripFormRef}
+              stops={currentStops}
+              onAddStop={addStop}
+              onRemoveStop={removeStop}
+              onUpdateStop={updateStop}
+              onReorderStop={reorderStops}
+              weatherByStopId={weatherByStopId}
+              weatherErrors={weatherErrors}
+              selectedStopIds={selectedStopIds}
+              onToggleStopSelection={toggleStopSelection}
+              onSelectAllStops={selectAllStops}
+              onClearStopSelection={clearStopSelection}
+              mapBounds={mapBounds}
+              currentStopId={currentStopId}
+              autoFocusStopId={preferredStopId}
+              autoFocusKey={stopDateSignature}
+              onCurrentStopChange={handleStopHover}
+              onSelectStop={handleSelectStop}
+              onPreviewStop={setPreviewStopId}
+            />
+          </section>
+        </main>
+        <VersionLabel />
+
+        <VehicleSettingsModal
+          isOpen={showVehicleSettings}
+          selectedVehicleId={tripVehicle.id}
+          gasPrice={startState ? gasPriceByState[startState] : undefined}
+          onClose={() => setShowVehicleSettings(false)}
+        />
+        <ImportTripModal
+          isOpen={showImportModal}
+          onImport={handleImportTrips}
+          onClose={() => setShowImportModal(false)}
+        />
+        <DeleteTripModal
+          isOpen={Boolean(pendingDeleteTripId)}
+          tripName={
+            pendingDeleteTripId
+              ? tripsState.trips.find((t) => t.id === pendingDeleteTripId)?.name ?? 'Unknown trip'
+              : ''
+          }
+          stopCount={
+            pendingDeleteTripId
+              ? tripsState.trips.find((t) => t.id === pendingDeleteTripId)?.stops.length ?? 0
+              : 0
+          }
+          onConfirm={handleConfirmDeleteTrip}
+          onCancel={handleCancelDeleteTrip}
+        />
+        <FloatingActionButtons
+          onAddStop={handleAddStop}
+          onScrollToMap={handleScrollToMap}
+          showScrollToMap={!isMapVisible}
+        />
+      </div>
     </div>
   )
 }

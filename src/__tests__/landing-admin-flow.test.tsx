@@ -182,7 +182,8 @@ describe('admin flow', () => {
     signInAs(true)
     renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Access requests' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
     const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
     expect(await within(dialog).findByText('dana@example.com')).toBeInTheDocument()
     expect(callsTo('/api/manage/invite-requests', 'GET')).toHaveLength(1)
@@ -216,7 +217,8 @@ describe('admin flow', () => {
     })
     renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Access requests' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
     const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
     await userEvent.type(await within(dialog).findByLabelText('Email'), 'dana@example.com')
     await userEvent.type(within(dialog).getByLabelText('Name (optional)'), 'Dana Driver')
@@ -235,7 +237,7 @@ describe('admin flow', () => {
     signInAs(false)
     renderApp()
     expect(await screen.findByTestId('trip-map')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Access requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument()
     expect(callsTo('/api/manage/invite-requests')).toHaveLength(0)
   })
 })

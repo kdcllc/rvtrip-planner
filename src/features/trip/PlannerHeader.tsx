@@ -45,7 +45,7 @@ export function PlannerHeader({
   } = persistence
   const {
     setShowImportModal,
-    setShowAccessRequests,
+    setShowAdmin,
     importError,
     importStatus,
     printError,
@@ -155,9 +155,9 @@ export function PlannerHeader({
           <button
             className="ghost"
             type="button"
-            onClick={() => setShowAccessRequests(true)}
+            onClick={() => setShowAdmin(true)}
           >
-            Access requests
+            Admin
           </button>
         ) : null}
         <button

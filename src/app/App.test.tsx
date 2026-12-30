@@ -46,6 +46,9 @@ vi.mock('../features/admin/AccessRequestsPanel', () => ({
     </div>
   ),
 }))
+vi.mock('../services/admin/adminClient', () => ({
+  listAdminUsers: async () => ({ kind: 'success', status: 200, data: { users: [] } }),
+}))
 vi.mock('../services/storage/tripStorage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/storage/tripStorage')>()
   return {
@@ -597,19 +600,20 @@ describe('import file modal', () => {
 })
 
 describe('admin entry point', () => {
-  it('shows Access requests only to admins and opens the panel', async () => {
+  it('shows Admin only to admins and opens the panel', async () => {
     setAuth('authenticated', { isAdmin: true })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Access requests' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Admin' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Access requests' }))
     expect(screen.getByTestId('access-panel')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'close-panel' }))
     expect(screen.queryByTestId('access-panel')).not.toBeInTheDocument()
   })
 
-  it('never shows Access requests to non-admins', async () => {
+  it('never shows Admin to non-admins', async () => {
     setAuth('authenticated', { isAdmin: false })
     render(<App />)
     await screen.findByTestId('trip-map')
-    expect(screen.queryByRole('button', { name: 'Access requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument()
   })
 })
