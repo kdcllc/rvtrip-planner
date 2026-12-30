@@ -24,17 +24,18 @@ per feature.
 `src/features/trip/plannerTiming.ts` and JSX in `PlannerHeader.tsx` and `TripSummaryCard.tsx`. The
 work added 37 hook tests and left the existing app tests unchanged. Browser smoke of plan, edit, print and sync was not run; do it before deploy.
 
-## Split TripForm and StopFormFields (next refactor; fix smaller item 1 first)
+## Split TripForm and StopFormFields (recommended next)
 
 Left over from C: split `src/features/trip/TripForm.tsx` (1,223 lines) and
 `StopFormFields.tsx` (807 lines) the same way, as a separate feature.
 
 ## Smaller items (can be one feature, or folded into the split above)
 
-1. **High priority (confirmed, pre-existing, user-visible):** a stop can stay `geocoding`. In
-   `src/features/trip/useStopEditing.ts`, marking it `geocoding` re-runs the geocode effect, whose
-   cleanup sets `cancelled = true`, so the result is dropped. Cancel only on unmount, then add
-   tests for the `ready` and `error` results.
+1. **Done (2026-12-30):** a stop could stay `geocoding` because marking it `geocoding` re-ran the
+   geocode effect, whose cleanup cancelled the in-flight result. `src/features/trip/useStopEditing.ts`
+   now cancels only on unmount, skips a result whose stop was removed or re-addressed, runs one
+   more pass for stops added meanwhile, and geocodes each id+address once (manual entries without
+   coordinates no longer loop). Tests cover the `ready`, `error`, manual and re-addressed cases.
 2. Break the `api/src/shared/admin.ts` <-> `session.ts` cycle: move `isAdminEmail` into `config.ts`
    or a new `adminEmails.ts`.
 3. `src/services/print/printTripPdf.tsx` imports `src/features/trip/TripPrintLayout.tsx`: move the

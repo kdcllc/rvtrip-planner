@@ -92,6 +92,44 @@ describe('useStopEditing', () => {
     expect(geocodeAddress).toHaveBeenCalledWith('a street')
   })
 
+  it('applies a geocode result: the stop gets its location and becomes ready', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue({ location: { lat: 40, lng: -105 } } as never)
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('ready'))
+    expect(view.current().stops[0].location).toEqual({ lat: 40, lng: -105 })
+  })
+
+  it('marks a stop as error when the address is not found', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue(null as never)
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('error'))
+    expect(view.current().stops[0].location).toBeUndefined()
+  })
+
+  it('leaves a manual entry idle (not error) without coordinates and does not retry it', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue(null as never)
+    const view = setup([stop('m', { location: undefined, status: 'idle', manualEntry: true })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('idle'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(geocodeAddress).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a result for an address edited mid-geocode and geocodes the new address', async () => {
+    let resolveOld: (v: unknown) => void = () => {}
+    vi.mocked(geocodeAddress).mockImplementation((address: string) =>
+      address === 'a street'
+        ? (new Promise((r) => (resolveOld = r)) as never)
+        : (Promise.resolve({ location: { lat: 7, lng: 8 } }) as never),
+    )
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('geocoding'))
+    act(() => view.result.current.updateStop('a', { address: 'new street' }))
+    await act(async () => resolveOld({ location: { lat: 1, lng: 1 } }))
+    await waitFor(() => expect(view.current().stops[0].location).toEqual({ lat: 7, lng: 8 }))
+    expect(view.current().stops[0].status).toBe('ready')
+    expect(geocodeAddress).toHaveBeenLastCalledWith('new street')
+  })
+
   it('writes route distances into the trip when routes are enabled', async () => {
     localStorage.setItem('routesEnabled', 'true')
     vi.mocked(computeRoute).mockResolvedValue({

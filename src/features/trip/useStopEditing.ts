@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { OPENROUTE_API_KEY } from '../../config/env'
 import type { Trip, TripStop, TripsState } from '../../domain/trip/types'
 import { useRoutesEnabled } from '../../hooks/useRoutesEnabled'
@@ -6,6 +6,8 @@ import { geocodeAddress } from '../../services/geocoding/geocodingService'
 import { createOpenSourceRoutingProvider } from '../../services/maps/openSourceRouting'
 import { setRoutingProvider } from '../../services/maps/routesService'
 import { calculateTripDistances } from '../../utils/distance'
+
+const geocodeKey = (stop: TripStop) => `${stop.id}\u0000${stop.address}`
 
 type StopEditingOptions = {
   currentTrip: Trip | null | undefined
@@ -21,6 +23,12 @@ export function useStopEditing({
   clearStop,
 }: StopEditingOptions) {
   const geocodingInFlight = useRef(false)
+  const mountedRef = useRef(true)
+  const latestStopsRef = useRef(currentStops)
+  // id+address of every stop already geocoded (or attempted) while mounted; a stop is
+  // geocoded again only when its address changes.
+  const geocodeAttemptedRef = useRef(new Set<string>())
+  const [geocodePass, setGeocodePass] = useState(0)
   const distanceCalculationInFlight = useRef(false)
   const previousLocationsRef = useRef<string>('')
   const [routesEnabled] = useRoutesEnabled()
@@ -178,6 +186,17 @@ export function useStopEditing({
   )
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    latestStopsRef.current = currentStops
+  }, [currentStops])
+
+  useEffect(() => {
     if (geocodingInFlight.current) {
       return
     }
@@ -186,7 +205,7 @@ export function useStopEditing({
     // Include stops that don't have location yet, excluding those in error state
     const pendingStops = currentStops.filter(
       (stop) =>
-        !stop.location && stop.status !== 'error',
+        !stop.location && stop.status !== 'error' && !geocodeAttemptedRef.current.has(geocodeKey(stop)),
     )
 
     // Sort to prioritize manual entries first (they should be geocoded ASAP)
@@ -201,15 +220,26 @@ export function useStopEditing({
     }
 
     geocodingInFlight.current = true
-    let cancelled = false
+    // Marking a stop 'geocoding' changes currentStops and re-runs this effect, so the run
+    // must not be cancelled by that re-run (it used to be, which dropped every result);
+    // only unmount stops it.
+    // The stop may have been removed, or its address edited, while it was being geocoded.
+    const isStillCurrent = (s: TripStop) =>
+      latestStopsRef.current.some((c) => c.id === s.id && c.address === s.address)
 
     const run = async () => {
       for (const stop of sortedPendingStops) {
+        if (!mountedRef.current) return
+        if (!isStillCurrent(stop)) continue
+        geocodeAttemptedRef.current.add(geocodeKey(stop))
         updateStop(stop.id, { status: 'geocoding' })
         try {
           const result = await geocodeAddress(stop.address)
-          if (cancelled) {
+          if (!mountedRef.current) {
             return
+          }
+          if (!isStillCurrent(stop)) {
+            continue
           }
 
           if (!result?.location) {
@@ -227,10 +257,10 @@ export function useStopEditing({
           })
         } catch (error) {
           console.error('Geocoding error:', error)
-          if (!cancelled) {
+          if (mountedRef.current && isStillCurrent(stop)) {
             // For manual entries, don't show error status
-            updateStop(stop.id, { 
-              status: stop.manualEntry ? 'idle' : 'error' 
+            updateStop(stop.id, {
+              status: stop.manualEntry ? 'idle' : 'error'
             })
           }
         }
@@ -241,12 +271,16 @@ export function useStopEditing({
       .catch(() => undefined)
       .finally(() => {
         geocodingInFlight.current = false
+        if (!mountedRef.current) return
+        // Re-runs triggered while this run was in flight returned early; run once more if
+        // a stop was added or re-addressed meanwhile. Stops already attempted are not
+        // retried, so manual entries left without coordinates do not loop.
+        const missed = latestStopsRef.current.some(
+          (s) => !s.location && s.status !== 'error' && !geocodeAttemptedRef.current.has(geocodeKey(s)),
+        )
+        if (missed) setGeocodePass((n) => n + 1)
       })
-
-    return () => {
-      cancelled = true
-    }
-  }, [currentStops, updateStop])
+  }, [currentStops, updateStop, geocodePass])
 
   // Calculate distances for all consecutive stop pairs
   useEffect(() => {
