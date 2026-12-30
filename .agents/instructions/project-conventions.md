@@ -1,8 +1,8 @@
 ---
-description: Project-wide Copilot instructions for trip-planner (React 19 + Vite + TypeScript)
+description: Project-wide conventions for trip-planner (React 19 + Vite + TypeScript)
 ---
 
-# Trip Planner Copilot Instructions
+# Trip Planner Project Conventions
 
 ## Project Context
 - React 19 + Vite + TypeScript.

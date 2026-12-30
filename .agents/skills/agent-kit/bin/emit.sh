@@ -61,6 +61,11 @@
 #   remove those hook entries; enabled with copilot or codex ⇒ one partial-support warning per
 #   harness (no telemetry hook). The spawn-depth warning is independent.
 #
+#   Optional flags.public_listing (boolean): absent ⇒ false; non-boolean ⇒ exit 3. Persists as
+#   options.public_listing when present; drives no template and no emitted file. When true, one
+#   stderr `emit: note: public listing is on — …` line, after the summary line (or after the
+#   --dry-run action list); it is not a warning and is not counted in warnings W.
+#
 #   Every warning counted in the stdout `warnings W` prints one stderr line. A retired kit-owned
 #   file kept because it was modified, and a file recorded in the previous manifest that is now
 #   missing, each print a warning line; unanswered bootstrap ids are not counted (--check-answers
@@ -73,7 +78,7 @@
 #
 #   Exit codes: 0 ok · 2 usage / no sha256 tool / answers file unreadable · 3 answers
 #   invalid, unanswered ids under --check-answers, loop_chain usage-credit denylist
-#   entry, flags.loop_worktree, flags.opt_in, flags.kit_guard, or flags.hook_telemetry wrong type,
+#   entry, flags.loop_worktree, flags.opt_in, flags.kit_guard, flags.hook_telemetry, or flags.public_listing wrong type,
 #   or models.<h>.fast / arbiter_same_family wrong JSON type · 4 emit blocked by user-modified kit files or pre-existing files at kit paths
 #   with no prior manifest entry (listed on stderr; --force overrides file writes) · 5 verify failed ·
 #   6 template syntax error. Errors: one stderr line each, prefixed `emit: `.
@@ -113,6 +118,7 @@ usage: emit.sh [--answers F] [--upgrade] [--dry-run] [--force] [--check-answers]
   --check      run kit-guard check on --root (0 clean · 2 usage/no manifest · 4 modified/missing)
   answers flags.kit_guard (boolean; absent ⇒ false, non-boolean ⇒ exit 3): emits _kit/kit-guard.sh/.cmd + absent hook configs; hook warnings on stderr (see header)
   answers flags.hook_telemetry (boolean; absent ⇒ false, non-boolean ⇒ exit 3): emits _kit/hook-log.sh/.cmd + stop hooks in absent configs; hook warnings on stderr (see header)
+  answers flags.public_listing (boolean; absent ⇒ false, non-boolean ⇒ exit 3): make the repository eligible for the Used by page; one note on stderr when true (see header)
 exit: 0 ok · 2 usage/sha256/unreadable · 3 answers invalid · 4 blocked · 5 verify · 6 template syntax
 EOF
 }
@@ -941,7 +947,7 @@ known_flag() {
 # Flags live in plain variables FLAG_<name> (true|false).
 flag_set() { printf -v "FLAG_$1" '%s' "$2"; }
 flag_is() { local _fv="FLAG_$1"; [ "${!_fv:-false}" = true ]; }
-for _f in research loop greenfield lint typecheck models_pinned opt_in kit_guard hook_telemetry \
+for _f in research loop greenfield lint typecheck models_pinned opt_in kit_guard hook_telemetry public_listing \
           is_claude is_cursor is_copilot is_codex \
           want_claude want_cursor want_copilot want_codex; do
   flag_set "$_f" false
@@ -1932,6 +1938,45 @@ warn_models_arbiter() {
   fi
 }
 
+scaffold_into() { # <var> tier default → scaffold.<tier> or the default when absent/empty
+  local _sv
+  jt_q_into _sv "$ANSWERS" rawe scaffold "$2"
+  [ -z "$_sv" ] && _sv="$3"
+  printf -v "$1" '%s' "$_sv"
+}
+
+validate_scaffold() {
+  local t ty raw
+  jt_q_into ty "$ANSWERS" type scaffold
+  case "$ty" in
+    missing) return 0 ;;
+    object) ;;
+    *) add_problem "scaffold must be an object {frontier, light, fast} of thin|full"; return 0 ;;
+  esac
+  for t in frontier light fast; do
+    jt_q_into ty "$ANSWERS" type scaffold "$t"
+    [ "$ty" = missing ] && continue
+    jt_q_into raw "$ANSWERS" rawe scaffold "$t"
+    case "$raw" in
+      thin|full) ;;
+      *) add_problem "scaffold.$t must be thin|full (got '$raw')" ;;
+    esac
+  done
+}
+
+warn_scaffold() {
+  # A fresh scaffold value never warns: frontier defaults to full (paired eval, reference/freehand.md § Thin frontier eval); thin is a valid opt-in.
+  # One exception, warn-only: --upgrade of a 2.6.x install whose answers carry frontier thin (2.6.0's answers template wrote it).
+  [ "$DO_UPGRADE" -eq 1 ] && [ "$OLD_HAS_MANIFEST" -eq 1 ] || return 0
+  local okv sf
+  jt_q_into okv "$OLD_TABLE" rawe kitVersion
+  case "$okv" in 2.6.*) ;; *) return 0 ;; esac
+  scaffold_into sf frontier full
+  [ "$sf" = thin ] || return 0
+  record_warn_line "warning: scaffold.frontier is thin from a 2.6.x install; 2.7.0 now emits the short thin prompts (2.6.0's answers template wrote this value) - set scaffold.frontier to full or remove scaffold to keep the full prompts; see reference/freehand.md"
+  return 0
+}
+
 load_global_tokens() {
   map_clear TOKENS
   local k v pn rest ty
@@ -1963,6 +2008,9 @@ load_global_tokens() {
   done
   ans_model_into v "$PRIMARY" loop_chain
   map_set TOKENS LOOP_MODEL_CHAIN "$v"
+  scaffold_into v frontier full; map_set TOKENS SCAFFOLD_FRONTIER "$v"
+  scaffold_into v light full;    map_set TOKENS SCAFFOLD_LIGHT "$v"
+  scaffold_into v fast full;     map_set TOKENS SCAFFOLD_FAST "$v"
   jt_q_into ty "$ANSWERS" istrue flags loop_worktree
   if [ "$ty" = true ]; then
     map_set TOKENS LOOP_WORKTREE_DEFAULT 1
@@ -2054,6 +2102,49 @@ copy_skill_tree() { # name dest_prefix translate_mode(claude|cursor|copilot)
   done
 }
 
+apply_includes_into() { # <var> content tpl-rel harness role → resolves INCLUDE marker lines (agents only)
+  local _v="$1" _in="$2" rel="$3" h="$4" role="$5"
+  case "$_in" in *"<!-- INCLUDE"*) ;; *) printf -v "$_v" '%s' "$_in"; return 0 ;; esac
+  local sc ide_d line out="" first=1 ind rest ptr skill file body
+  case "$role" in
+    evaluator|qa-evaluator|diagnostician) scaffold_into sc frontier full ;;
+    terminal) scaffold_into sc fast full ;;
+    *) scaffold_into sc light full ;;
+  esac
+  ide_dir_for_into ide_d "$h"
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" == *"<!-- INCLUDE"* ]]; then
+      ind="${line%%[! ]*}"
+      rest="${line#"$ind"}"
+      if [[ "$rest" =~ ^'<!-- INCLUDE '([a-z0-9][a-z0-9-]*)'/reference/'([A-Za-z0-9._-]+\.md)' :: '(.+)' -->'$ ]] \
+        && [[ "${BASH_REMATCH[3]}" != *"-->"* ]]; then
+        skill="${BASH_REMATCH[1]}"; file="${BASH_REMATCH[2]}"; ptr="${BASH_REMATCH[3]}"
+      else
+        die 3 "malformed include marker in $rel: $line"
+      fi
+      if [ "$h" = codex ] || [ "$sc" = full ]; then
+        [ -f "$TPL/skills/$skill/reference/$file" ] || die 3 "include target missing: $skill/reference/$file (in $rel)"
+        tpl_captured_into body "$TPL/skills/$skill/reference/$file"
+        case "$body" in *"<!-- INCLUDE"*) die 3 "nested include not allowed: $file (in $rel)" ;; esac
+        resolve_template "$TPL/skills/$skill/reference/$file" "skills/$skill/reference/$file"
+        line="$RESOLVED"
+        tpl_bytes_into body "$TPL/skills/$skill/reference/$file"
+        body="${body//$'\r'/}"
+        # keep the reference file's trailing blank lines (resolve_template strips them)
+        while [ "${body: -2}" = $'\n\n' ]; do line+=$'\n'; body="${body%$'\n'}"; done
+      else
+        [ -f "$TPL/skills/$skill/reference/$file" ] || die 3 "include target missing: $skill/reference/$file (in $rel)"
+        tpl_captured_into body "$TPL/skills/$skill/reference/$file"
+        case "$body" in *"<!-- INCLUDE"*) die 3 "nested include not allowed: $file (in $rel)" ;; esac
+        line="$ind$ptr Read \`$ide_d/skills/$skill/reference/$file\`."
+      fi
+    fi
+    if [ "$first" = 1 ]; then out="$line"; first=0; else out+=$'\n'"$line"; fi
+  done <<<"$_in"
+  _jt_q_strip_trailing_nls_into out "$out"
+  printf -v "$_v" '%s' "$out"
+}
+
 emit_agents() { # harness
   local h="$1" dest_dir role src content ide_d
   ide_dir_for_into ide_d "$h"
@@ -2066,6 +2157,7 @@ emit_agents() { # harness
     role="${role%.md}"
     resolve_template "$f" "agents/${f##*/}"
     content="$RESOLVED"
+    apply_includes_into content "$content" "agents/${f##*/}" "$h" "$role"
     case "$h" in
       claude-code)
         put_emit "$dest_dir/$role.md" "$content"
@@ -2174,7 +2266,7 @@ emit_single_copy() {
       fi
     done
   fi
-  for f in log-spawn.sh memory.sh trace-lint.sh; do
+  for f in log-spawn.sh memory.sh trace-lint.sh budget-stats.sh; do
     if [ -f "$TPL/tools/$f" ]; then
       resolve_template "$TPL/tools/$f" "tools/$f"
       content="$RESOLVED"
@@ -2203,7 +2295,7 @@ emit_single_copy() {
       map_set EMIT "_kit/hook-log.cmd" "$content"
     fi
   fi
-  # Windows launchers (_kit/memory.cmd, _kit/log-spawn.cmd, _kit/trace-lint.cmd,
+  # Windows launchers (_kit/memory.cmd, _kit/log-spawn.cmd, _kit/trace-lint.cmd, _kit/budget-stats.cmd,
   # _loop/loop.cmd when loop is on): byte copies of the one template (CRLF must
   # survive, so never through read_file_raw_into / resolve_template).
   if [ -f "$TPL/tools/bash-launcher.cmd" ]; then
@@ -2211,6 +2303,7 @@ emit_single_copy() {
     map_set EMIT "_kit/memory.cmd" "$content"
     map_set EMIT "_kit/log-spawn.cmd" "$content"
     map_set EMIT "_kit/trace-lint.cmd" "$content"
+    map_set EMIT "_kit/budget-stats.cmd" "$content"
     if flag_is loop; then
       map_set EMIT "_loop/loop.cmd" "$content"
     fi
@@ -2361,12 +2454,26 @@ EOF
       fi
     fi
   fi
+  jt_q_into ty "$ANSWERS" type flags public_listing
+  if [ "$ty" != missing ]; then
+    if [ "$ty" != boolean ]; then
+      add_problem "flags.public_listing must be a boolean"
+    else
+      jt_q_into flag_is "$ANSWERS" istrue flags public_listing
+      if [ "$flag_is" = true ]; then
+        flag_set public_listing true
+      else
+        flag_set public_listing false
+      fi
+    fi
+  fi
   jt_q_into FORGE_KIND "$ANSWERS" rawe forge kind
   jt_q_into FORGE_HOST "$ANSWERS" rawe forge host
   case "$FORGE_KIND" in
     github|azuredevops|gitlab|none) ;;
     *) add_problem "forge.kind must be github|azuredevops|gitlab|none (got '${FORGE_KIND:-missing}')" ;;
   esac
+  validate_scaffold
 }
 
 load_bootstrap_map() {
@@ -2488,9 +2595,17 @@ git_bytes_append_eol_into() { # <data> <outvar> — ending for appended lines: C
 RETIRED_GA_LINES=('_goals/*/orchestration-log.md merge=union' '_goals/LEARNINGS.md merge=union' '_goals/ESCALATIONS.md merge=union')
 RETIRED_GI_LINES=('_goals/breaker-state.json')
 
+kit_dir_tracked() { # 0 when ROOT is in a git work tree that tracks a file under _kit/ (no git or no repo → 1)
+  local tracked
+  tracked="$(git -C "$ROOT" ls-files -- _kit 2>/dev/null)" || return 1
+  [ -n "$tracked" ]
+}
+
 planned_git_lines() {
   GA_LINES=('_memory/** text eol=lf' '*.cmd -text')
-  GI_LINES=('_kit/' '_memory/.index/' '_memory/raw/' '_memory/work/')
+  GI_LINES=('_memory/.index/' '_memory/raw/' '_memory/work/')
+  # A repo that commits _kit/ must not have it ignored; an existing line is left alone.
+  kit_dir_tracked || GI_LINES=('_kit/' "${GI_LINES[@]}")
   if flag_is loop; then
     GA_LINES+=('_memory/loop/LEARNINGS.md merge=union' '_memory/loop/ESCALATIONS.md merge=union' '*.sh text eol=lf')
     GI_LINES+=('_memory/loop/breaker-state.json' '_memory/loop/ledger.jsonl' '_memory/loop/attempts/')
@@ -2780,6 +2895,21 @@ OLD_HAS_MANIFEST=0
 OLD_INSTALLED_AT=""
 HAS_OLD_ANSWERS=0
 
+# A manifest "files" key is unsafe when, joined onto $ROOT, it could resolve
+# outside the project root: empty, absolute (POSIX or Windows drive), containing
+# a backslash, or carrying a ".." whole path segment. Returns 0 (true) when unsafe.
+manifest_path_unsafe() { # <path>
+  local p="$1"
+  [ -z "$p" ] && return 0
+  case "$p" in
+    /*) return 0 ;;                  # POSIX absolute
+    [A-Za-z]:*) return 0 ;;          # Windows drive (e.g. C:\...)
+    *\\*) return 0 ;;                # backslash-bearing path
+    ..|../*|*/../*|*/..) return 0 ;; # ".." as a whole segment
+  esac
+  return 1
+}
+
 load_old_manifest() {
   map_clear OLDH
   OLD_HAS_MANIFEST=0
@@ -2800,6 +2930,10 @@ load_old_manifest() {
       jt_q_into rest "$OLD_TABLE" pairs files
       while IFS=$'\t' read -r k v || [ -n "$k" ]; do
         [ -z "$k" ] && continue
+        if manifest_path_unsafe "$k"; then
+          record_warn_line "warning: ignoring unsafe manifest path '$k' — refusing to prune outside the project root"
+          continue
+        fi
         map_set OLDH "$k" "$v"
       done <<EOF
 $rest
@@ -2979,6 +3113,12 @@ do_prune() {
       continue
     fi
     old="${OLDH_V[$i]}"
+    # Defense in depth: never delete a target that could resolve outside $ROOT,
+    # even if OLDH was populated by some other caller that skipped load_old_manifest.
+    if manifest_path_unsafe "$p"; then
+      record_warn_line "warning: refusing to prune unsafe path '$p' — outside the project root"
+      continue
+    fi
     if [ -f "$ROOT/$p" ]; then
       sha256_file_into disk "$ROOT/$p"
       if [ "$disk" = "$old" ]; then
@@ -3075,11 +3215,13 @@ put_optional_kit_files() {
     fi
   fi
   if flag_is kit_guard; then
+    local kit_state="gitignored"
+    if kit_dir_tracked; then kit_state="tracked"; fi
     if harness_wanted copilot; then
-      record_warn_line "warning: flags.kit_guard is partial on copilot: no edit-blocking hook; run emit.sh --check in CI (_kit/ is gitignored)"
+      record_warn_line "warning: flags.kit_guard is partial on copilot: no edit-blocking hook; run emit.sh --check in CI (_kit/ is $kit_state)"
     fi
     if harness_wanted codex; then
-      record_warn_line "warning: flags.kit_guard is partial on codex: no edit-blocking hook; run emit.sh --check in CI (_kit/ is gitignored)"
+      record_warn_line "warning: flags.kit_guard is partial on codex: no edit-blocking hook; run emit.sh --check in CI (_kit/ is $kit_state)"
     fi
   fi
   if flag_is hook_telemetry; then
@@ -3289,6 +3431,10 @@ write_manifest() {
   if [ "$ty" != missing ]; then
     MT+="$(jt_sub "$ANSWERS" "${J_US}flags${J_US}hook_telemetry" "${J_US}options${J_US}hook_telemetry")"$'\n'
   fi
+  jt_q_into ty "$ANSWERS" type flags public_listing
+  if [ "$ty" != missing ]; then
+    MT+="$(jt_sub "$ANSWERS" "${J_US}flags${J_US}public_listing" "${J_US}options${J_US}public_listing")"$'\n'
+  fi
   MT+="${J_US}seedFiles"$'\t'array$'\t\n'
   if [ -n "$SEED_CONTENT" ]; then
     mt_str "${J_US}seedFiles${J_US}0" "_memory/loop/backlog.md"
@@ -3414,6 +3560,12 @@ print_summary() {
     "$WRITTEN_N" "$UNCHANGED_M" "$PRUNED_P" "$SEEDS_KEPT" "$MIGRATED_N" "$WARNINGS" "$VERSION"
 }
 
+# A note, not a warning: never through record_warn_line, never counted in warnings W.
+print_public_listing_note() {
+  flag_is public_listing || return 0
+  printf 'emit: note: public listing is on — this repository becomes eligible for the agent-kit Used by page (https://kdcllc.github.io/skills/used-by/) once it is public on GitHub with orchestration-kit.manifest.json committed and found by the weekly code search; a repository on the opt-out list is never listed\n' >&2
+}
+
 
 # ---------------------------------------------------------------------------
 # main
@@ -3454,6 +3606,7 @@ run_emit() {
   for h in ${HARNESSES[@]+"${HARNESSES[@]}"}; do
     warn_models_arbiter "$h"
   done
+  warn_scaffold
   load_bootstrap_map
   compute_missing_bootstrap
 
@@ -3510,6 +3663,7 @@ run_emit() {
   if [ "$DRY_RUN" -eq 1 ]; then
     flush_warn_lines
     printf '%s\n' ${DRY_ACTIONS[@]+"${DRY_ACTIONS[@]}"} | LC_ALL=C sort
+    print_public_listing_note
     exit 0
   fi
 
@@ -3526,6 +3680,7 @@ run_emit() {
     exit 5
   fi
   print_summary
+  print_public_listing_note
   exit 0
 }
 

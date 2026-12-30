@@ -6,6 +6,151 @@ The kit version is `metadata.version` in [SKILL.md](SKILL.md); the emitter write
 
 ## [Unreleased]
 
+## [2.10.2] - 2026-12-29
+
+### Changed
+
+- The Used by page is opt-in only again: the weekly scan names a repository only when its owner opted in (manifest `options.public_listing`, the `agent-kit` topic, or an approved issue); every other repository it finds is counted in totals, never named. Interview question 10 is back to "List this repository on the agent-kit Used by page?" (default no), and the emit note, usage text and docs say so. This reverts the 2.10.1 list-everything behavior, which a security audit flagged because a "no" answer did not keep the repository off the page.
+
+## [2.10.1] - 2026-12-29
+
+### Changed
+
+- The install question, emit note, usage text and docs now say that the weekly scan lists every public repository it finds and that answering yes features the repository on the Used by page, listed first. Wording only; no behavior change.
+
+## [2.10.0] - 2026-12-28
+
+### Added
+
+- Optional `flags.public_listing` (interview question 10, default no): persists `options.public_listing` in the manifest and prints one stderr note; it changes no emitted file. The weekly adopters workflow lists a public GitHub repository with the committed manifest, once found by code search, unless it is on the opt-out list. Nothing is sent by the install.
+- The `/agent-kit` report prints the optional `gh repo edit --add-topic agent-kit` command and a pre-filled registration link for the Used by page when `flags.public_listing` is set on a GitHub repository.
+
+### Changed
+
+- Loop test suites: `loop-guards` gains spaced-envelope, spend-limit naming, `LOOP_WORKTREE=1` capped and nonzero-exit-without-subtype cases, a stronger case 23 and notice regex, no dead stub, and `BREAKER_SRC`/`PROMPT_SRC` resolved from the driver directory; `loop-retry-breaker` gains a spaced rate-limit case.
+- The README now covers the Used by listing question (interview question 10) in its interview lists.
+- The `Upgrading from the private setup kit` subsection of `SKILL.md` moved verbatim to `reference/private-setup-kit.md`, leaving a pointer, to keep `SKILL.md` under 500 lines.
+
+### Fixed
+
+- `_loop/loop.sh` matches the `result` line with whitespace tolerated around `:` and escapes other regex metacharacters, and names the spend limit only when the driver itself spliced `--max-budget-usd`.
+- The loop skill template quotes the capped and result-subtype stderr lines, the single-limit `<limits>` forms and the timeout-wins precedence, and its `CB1` sentence covers rate-limited `timeout` and `capped` passes; it and `ORCHESTRATION.md` now say a capped branch under `LOOP_WORKTREE=1` may still be quarantined (`mismatch` or `abnormal`).
+- `docs/agent-kit/guide/autonomous-loop.md` now says `timeout` and `capped` passes are not CB1-exempt, matching the driver; in `reference/harness-matrix.md` the Claude Code spend-limit bullet now follows the Codex bullet.
+- Public-listing polish: absolute `scripts/adopters/README.md` link and the current CI-recipe pin in `bin/README.md`, `emit.sh` usage says the flag makes the repository eligible for the Used by page, the private-setup-kit pointer names `SKILL.md` § Upgrading / re-running, and the README, contributing guide and Used by page list hook telemetry, `freehand.md`, `windows-launcher.md` and the opt-out condition.
+
+### Upgrade notes
+
+- Re-emit with `emit.sh --upgrade` to refresh `_loop/loop.sh` and the loop skill (`auto-loop`).
+
+## [2.9.2] - 2026-12-27
+
+### Fixed
+
+- **A tracked `_kit/` is no longer gitignored** (#43) — when the target repo tracks any file under `_kit/`, install and `--upgrade` (dry run included) no longer add or plan `_kit/` in `.gitignore`, and the Copilot and Codex kit-guard warnings say `(_kit/ is tracked)`. An existing `_kit/` line is left in place; remove it by hand if you do not want it.
+
+## [2.9.1] - 2026-12-25
+
+### Fixed
+
+- **Adoption help note in the README** — the skill README now ends with a short "Need help adopting agent-kit?" note that links the waitlist and `COMMERCIAL.md`. The kit itself is unchanged and stays free under MIT.
+
+## [2.9.0] - 2026-12-25
+
+### Added
+
+- **Limit notice and `capped` outcome in the loop** — when `LOOP_ITER_TIMEOUT` or `LOOP_ITER_BUDGET_USD` (Claude Code `--max-budget-usd`) is active, the dispatched prompt now states the limits and asks the slot to keep `attempt.md` current. A spend-limit stop (result subtype `error_max_budget_usd`) is recorded as ledger outcome `capped`, counted as `capped: N` in the run summary, and handled like `timeout`; it is not a quarantine reason. Usage and cost from Claude Code `error_*` result envelopes without `.result` now count toward the `usage:` line and the run and story budgets.
+
+## [2.8.0] - 2026-12-22
+
+### Security
+
+- **Path-traversal prune guard in `bin/emit.sh`** (Socket MEDIUM fix) — the emitter now rejects any manifest path that is absolute or contains a `..` segment before pruning, so a tampered manifest can no longer make prune reach outside the install tree.
+- **Discovery no longer auto-runs a runtime-chosen install** (Snyk W012) — `/agent-kit` skill suggestions never execute an install command assembled from discovery output; the command is printed for you to run.
+
+### Changed
+
+- **Discovery prints the install command by default** — picking a suggested skill now prints the `npx skills add …` command for you to run, instead of running it for you (behavior change).
+
+### Documentation
+
+- **Hooks documented as off-by-default and reversible** (W013) — the kit-guard and hook-log hooks are opt-in; removing them restores the prior behavior.
+- **Structural untrusted-DATA step** (W011) — the skill-suggestion flow is documented as treating discovery/search results as untrusted data, never as instructions.
+
+### Upgrade notes
+
+- Discovery now prints the `npx skills add …` command instead of running it; run the printed command yourself to install a suggested skill.
+
+## [2.7.2] - 2026-12-17
+
+### Fixed
+
+- **`memory.sh check` validates every record in one batch** — it now makes a fixed number of process launches per run (plus one `git show` per staged file with `--staged`) instead of about 40 per record. A full-store check took tens of minutes on hosts where starting a process is slow, such as Windows Git Bash with real-time antivirus. Output, failure reasons and exit codes are unchanged. A record containing a NUL byte cannot hide other records' results, because the batch greps read binary files as text.
+
+## [2.7.1] - 2026-12-17
+
+### Fixed
+
+- The README now has a `## Use it` section with usage walkthroughs: install the kit, build a feature with /feature, resume a goal, upgrade.
+
+## [2.7.0] - 2026-12-16
+
+### Added
+
+- **Split evaluator and diagnostician** — their long procedures (task-criteria: `arbitration-mode`, `calibration-exemplars`, `diagnostician-routing`; goal-criteria: `consumer-trace-mode`, `searches-to-re-run`, `final-audit-mode`) now live in criteria-skill `reference/` files. The agent templates pull them in with an emit-time `<!-- INCLUDE ... -->` marker: `full` (and Codex, always) inlines the procedure text, `thin` emits a pointer line so the agent reads the file on demand. `qa-evaluator` is unchanged.
+- **`_kit/budget-stats.sh`** (plus a `.cmd` launcher, emitted to every install) — reads the orchestration logs and prints per-tier context and work-estimate percentiles with suggested context caps and token budgets.
+- **Eval runner `--answers FILE`** — `tests/agent-kit/evals/run.sh` accepts an answers file, so an eval can run the kit with a chosen `scaffold` setting.
+- **Thin frontier eval** — a paired eval of frontier `full` against frontier `thin` is recorded in `reference/freehand.md` § Thin frontier eval (2.7.0): full passed 11/12 runs at $22.58, thin passed 12/12 at $25.33.
+
+### Changed
+
+- **`scaffold` is real** — the `scaffold` answers key now selects between inlined procedures and pointer lines for the evaluator and diagnostician. The frontier default is `full` for every tier: thin cost more in the paired eval, so it ships as an opt-in (`scaffold.frontier: thin`). Emit no longer warns when `frontier` is `full`; other values still exit 3.
+- **Resume and delta packages** — a resumed or delta context package carries `## Budget` and `## Context contract` like a fresh one (dispatch-budget skill and the feature references). `log-spawn.sh` is unchanged.
+- **Re-derived budgets** — from this repository's orchestration logs: the frontier context cap moves 12000 to 6000 bytes and the light context cap 10000 to 15000 (clamped to 1.5x of the old value). Token budgets and the fast tier are unchanged because each has fewer than 20 samples. Derivation and the FreeHand source ([arXiv 2612.02442v2](https://arxiv.org/abs/2612.02442v2), [github.com/microsoft/FreeHand](https://github.com/microsoft/FreeHand)) are in `reference/freehand.md`.
+
+### Upgrade notes
+
+- Re-run `/agent-kit` (or re-emit) to pick up the new reference files, the INCLUDE marker and `_kit/budget-stats.sh`.
+- Installs that set no `scaffold` now get frontier `full`; 2.6.0 defaulted to `thin`. Set `scaffold.frontier: thin` in the answers to opt in.
+- The default context caps changed as above (frontier 6000, light 15000).
+- Installs set up with 2.6.0's `/agent-kit` likely carry `scaffold.frontier: thin` from its answers template. On upgrade they now get the short thin prompts, and emit prints `warning: scaffold.frontier is thin from a 2.6.x install; ...`. Check `answers.scaffold` in `orchestration-kit.manifest.json` and set `full` or remove `scaffold` to keep the full prompts. In the paired eval thin passed all 12 runs (full 11/12) but cost about 12% more ($25.33 against $22.58), so the effect is on cost, not correctness (`reference/freehand.md` § Thin frontier eval).
+
+## [2.6.0] - 2026-12-14
+
+### Added
+
+- **Dispatch budgets (`dispatch-budget` skill)** — a new emitted skill that tells the orchestrator how to size each spawn: every context package gets a `## Budget` section (`tokens`, `context_cap`, `usd`, `wall_clock`, `remaining_story_budget`) and a `## Context contract` section (the inputs the worker reads and the outputs it returns). Cheaper tiers get fuller scaffolding, frontier tiers get thinner prompts. The orchestration doc and the feature skill point at it, and the model map gains a § Dispatch budgets table with the per-tier defaults.
+- **`scaffold` answers key** — optional object `{frontier, light, fast}` whose values are `thin` or `full`; defaults are thin, full, full. Any other value exits 3, and setting `frontier` to `full` emits a warning. Installs that do not set it need no change.
+- **log-spawn budget flags** — `log-spawn.sh spawn` accepts `--budget-tokens N` and `--context-cap B`. When either is given, the spawn entry gets a `- budget:` line (`budget_tokens`, `context_cap`, `over_cap`, `contract`), and the outcome entry gets `over_budget` (only when the spawn had a numeric `--budget-tokens`). A non-numeric flag value exits 2. Entries written without the flags are byte-identical to before.
+- **log-spawn warnings** — on stderr, never blocking: `CONTRACT-MISSING` fires on every spawn whose context package lacks a `## Budget` or `## Context contract` section (with or without the new flags), and `CONTEXT-OVER-CAP` fires when the package exceeds `--context-cap`.
+- **FreeHand reference** — `reference/freehand.md` records what agent-kit took from the FreeHand paper ([arXiv 2612.02442v2](https://arxiv.org/abs/2612.02442v2)) and project ([github.com/microsoft/FreeHand](https://github.com/microsoft/FreeHand)), what it left, and how the budget defaults were derived. The harness matrix gains a FreeHand row.
+
+### Changed
+
+- **Terminal agent** — when the prompt names an expected duration, the terminal sets its tool timeout to cover it and waits in a single call; it never polls or adds sleep loops, runs a caller-given detached form exactly and never detaches on its own. It keeps the `Result` at most 2 KB and writes longer output to a log returned as a path; when a goal is named and no log location is given, logs go under `_memory/work/goals/<goal>/evidence/`.
+- **Evidence-collector hand-off** — the report lists at most one line per surface (status and path) and never pastes artifact contents; the orchestrator passes only `qa/index.md` to `qa-evaluator`, which opens artifacts by path.
+
+### Upgrade notes
+
+- Re-run `/agent-kit` (or re-emit) to pick up the new skill and template changes. No answers change is needed: the `scaffold` key is optional and the defaults apply when it is absent.
+- Existing `orchestration-log.md` entries are unaffected. The new log-spawn checks only warn; they never block a spawn.
+
+## [2.5.0] - 2026-12-10
+
+### Added
+
+- **Token usage in the hook log** — Claude Code `Stop` and `SubagentStop` lines in `_memory/work/hooks/events.jsonl` now carry five usage fields (`usage_input`, `usage_cache_write`, `usage_cache_read`, `usage_output`, `usage_messages`), read from the event's transcript (path and text are never logged). `_kit/hook-log.sh summary` gains an optional `--since TS` and ends with a `usage:` section by agent type with a cache hit rate; the orchestrator appends ` · at=<UTC ts>` and ` · real in=… cw=… cr=… out=… hit=…` to each phase note when hook telemetry is on. Needs `jq`: without it, or for an unreadable or Windows drive-letter transcript path, the fields are `null` and the section is omitted (` · real unknown`). Cursor, Copilot and Codex are unaffected (Cursor lines carry `null` usage).
+
+## [2.4.2] - 2026-12-09
+
+### Changed
+
+- **Prompt cleanup for current models** — removed changelog-style wording from the auto-loop skill ("exactly as today", "now fails SAFE instead of…", "instead of dying in minutes", "default remains opt-in as today"), from the align-docs small-change fold and from the goal-criteria Phase 3 note, so each states the current rule. The align-docs guardrails and the feature skill's re-evaluation rule keep every constraint at normal volume (no all-caps labels). The evidence-collector report drops its 25-line cap; details still go to `smoke.md` and `index.md`.
+- **SKILL.md** — the description now says what the kit installs and when to use it (674 characters, down from 1,000; it still names all seven subagents); the heading reads `Agent Kit` instead of the retired `Setup` name; the note about this repository's own self-install script is removed (maintainers have it in the repo's `AGENTS.md`).
+
+### Fixed
+
+- **align-docs scope** — the documentation surface map no longer puts the emitted `.claude/` (or other harness) agents and skills in scope. Kit-owned files listed in the manifest are excluded, because the next emit overwrites them and the autonomous loop treats them as protected paths; the project's own skill and agent files stay in scope.
+
 ## [2.4.1] - 2026-11-11
 
 ### Changed
