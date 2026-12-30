@@ -25,7 +25,6 @@ dist-ssr
 
 # Azure Developer CLI
 .azure/
-_kit/
 _goals/**/**/spawns
 _memory/.index/
 _memory/raw/
