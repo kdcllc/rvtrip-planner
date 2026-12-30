@@ -24,12 +24,17 @@ per feature.
 `src/features/trip/plannerTiming.ts` and JSX in `PlannerHeader.tsx` and `TripSummaryCard.tsx`. The
 work added 37 hook tests and left the existing app tests unchanged. Browser smoke of plan, edit, print and sync was not run; do it before deploy.
 
-## Split TripForm and StopFormFields (recommended next)
+## Split TripForm and StopFormFields (done 2026-12-30)
 
-Left over from C: split `src/features/trip/TripForm.tsx` (1,223 lines) and
-`StopFormFields.tsx` (807 lines) the same way, as a separate feature.
+**Outcome:** `src/features/trip/TripForm.tsx` is 213 lines (was 1,223) and `StopFormFields.tsx` is
+271 (was 807). The work added `siteTypes.ts`, `stopFormSummary.ts`, `stopFormMapping.ts`,
+`useStopAddressLookup.ts`, `useStopDrawer.ts`, `useStopsCarousel.ts`, `FormSection.tsx`,
+`StopAddressField.tsx`, `StopStaySection.tsx`, `StopNotesSection.tsx`, `StopCostsSection.tsx`,
+`StopCard.tsx` and `StopsSelectionBar.tsx` in `src/features/trip/`, each at most 300 lines, plus 36
+unit tests (`stopFormSummary.test.ts`, `stopFormMapping.test.ts`). Existing tests are unchanged and
+base-vs-new renders showed identical markup. The smaller items below are next.
 
-## Smaller items (can be one feature, or folded into the split above)
+## Smaller items (can be one feature)
 
 1. **Done (2026-12-30):** a stop could stay `geocoding` because marking it `geocoding` re-ran the
    geocode effect, whose cleanup cancelled the in-flight result. `src/features/trip/useStopEditing.ts`
@@ -61,3 +66,9 @@ Left over from C: split `src/features/trip/TripForm.tsx` (1,223 lines) and
     (`await importIntoAccount`); no user-visible effect found.
 13. `src/features/weather/useStopWeather.test.tsx` does not assert error removal by `clearStop` or
     `reset`, or the refetch after `reset`.
+14. Pre-existing: editing a stop turns a cost of 0 into an empty field (`stopToFormValues` in
+    `src/features/trip/stopFormMapping.ts`, behaviour kept from the old `openEditDrawer`), so saving
+    drops the 0.
+15. Possible flaky test: `src/__tests__/landing-admin-flow.test.tsx:152` (invite param stripped from
+    the URL) failed once in a repeat loop; not reproduced in 15 runs on `feat/tripform-breakup` or
+    on `master`.

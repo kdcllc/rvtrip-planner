@@ -1,0 +1,62 @@
+import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
+import { FormSection } from './FormSection'
+import { hasText, NOTE_WARN_THRESHOLD } from './stopFormSummary'
+import type { StopFormValues } from './StopFormFields'
+
+type StopNotesSectionProps = {
+  uid: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  values: Partial<StopFormValues>
+  onFieldChange: (field: keyof StopFormValues, value: string) => void
+}
+
+export const StopNotesSection = ({
+  uid,
+  open,
+  onOpenChange,
+  values,
+  onFieldChange,
+}: StopNotesSectionProps) => {
+  const noteLength = (values.note || '').length
+  const noteRemaining = STOP_NOTE_MAX_LENGTH - noteLength
+  const noteSummary = hasText(values.note) ? '1 note' : ''
+
+  return (
+    <FormSection
+      id={`${uid}-notes`}
+      title="Notes"
+      summary={noteSummary}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      <div className="field">
+        <div className="label-row">
+          <label htmlFor={`${uid}-note`}>Note</label>
+          <span className="note-count">
+            {noteLength}/{STOP_NOTE_MAX_LENGTH}
+          </span>
+        </div>
+        <p className="visually-hidden" role="status">
+          {noteRemaining <= NOTE_WARN_THRESHOLD
+            ? noteRemaining === 0
+              ? 'Character limit reached.'
+              : `${noteRemaining} characters left.`
+            : ''}
+        </p>
+        <textarea
+          id={`${uid}-note`}
+          name="note"
+          autoComplete="off"
+          value={values.note || ''}
+          onChange={(event) =>
+            onFieldChange('note', event.target.value.slice(0, STOP_NOTE_MAX_LENGTH))
+          }
+          maxLength={STOP_NOTE_MAX_LENGTH}
+          rows={4}
+          placeholder="Parking details, check-in info, reminders…"
+        />
+      </div>
+    </FormSection>
+  )
+}
