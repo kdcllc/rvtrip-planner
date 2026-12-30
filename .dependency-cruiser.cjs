@@ -10,6 +10,8 @@
  *   UI (src/components, src/features, src/app)  interfaces
  * API: functions (api/src/functions) are adapters over shared (api/src/shared).
  */
+const { existsSync } = require("node:fs");
+
 module.exports = {
   forbidden: [
     {
@@ -29,7 +31,7 @@ module.exports = {
       name: "domain-not-to-wire-types",
       severity: "error",
       comment:
-        "The domain must not depend on API wire shapes (src/types/api). Existing uses are baselined; follow-up feature B removes them.",
+        "The domain must not depend on API wire shapes (src/types/api). Existing uses are baselined; follow-up feature B removed them.",
       from: { path: "^src/domain" },
       to: { path: "^src/types/api" },
     },
@@ -68,9 +70,32 @@ module.exports = {
       from: { path: "^src/functions/[^/]+$", pathNot: "\\.test\\.ts$" },
       to: { path: "^src/functions/[^/]+$" },
     },
+    {
+      name: "contract-is-self-contained",
+      severity: "error",
+      comment: "The API contract imports only zod and its own files; tests may also import vitest.",
+      from: { path: "^src/contract", pathNot: "\\.test\\.ts$" },
+      to: { pathNot: ["^src/contract", "(^|node_modules/)zod(/|$)"] },
+    },
+    {
+      name: "core-no-cloud-or-db",
+      severity: "error",
+      comment: "API core logic knows nothing of Azure Functions, SQL or the adapter folders.",
+      from: { path: "^src/core" },
+      to: { path: ["(^|node_modules/)(@azure/functions|mssql)(/|$)", "^src/(shared|functions)(/|$)"] },
+    },
+    {
+      name: "domain-contract-constants-only",
+      severity: "error",
+      comment:
+        "The web domain may load only the contract's constants at runtime; type-only imports of schemas are fine.",
+      from: { path: "^src/domain" },
+      to: { path: "^api/src/contract/", pathNot: "^api/src/contract/constants\\.ts$" },
+    },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    tsConfig: { fileName: "tsconfig.json" },
+    // The root tsconfig.json only holds references; the web app's paths live in tsconfig.app.json.
+    tsConfig: { fileName: existsSync("tsconfig.app.json") ? "tsconfig.app.json" : "tsconfig.json" },
   },
 };

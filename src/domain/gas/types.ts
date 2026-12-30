@@ -17,4 +17,4 @@ export interface IGasPriceAdapter {
   getPriceForState(state: string): Promise<GasPriceLookupResult>
 }
 
-export type { FuelType } from '../../types/api'
+export type { FuelType } from '@contract/vehicle'

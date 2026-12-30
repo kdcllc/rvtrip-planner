@@ -15,6 +15,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "paths": { "@contract/*": ["./api/src/contract/*"] },
 
     /* Linting */
     "strict": true,

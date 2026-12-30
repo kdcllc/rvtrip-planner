@@ -21,6 +21,16 @@ Measured on 2026-12-30:
 6. `src/services/print/printTripPdf.tsx` imports UI; `src/utils/distance.ts` imports a service.
 7. `api/src/shared/admin.ts` and `api/src/shared/session.ts` import each other (a cycle).
 
+Update 2026-12-30 (goal `shared-contract-thin-trips`, follow-up B). The list above is as measured
+before that work.
+
+- 2 resolved: `src/domain` takes these shapes from `api/src/contract` (`@contract/*`).
+- 3 resolved: `api/src/shared/types.ts` only re-exports the contract.
+- 4 resolved for trips and vehicles: their request bodies are parsed with the contract's zod
+  schemas, and a failure returns 400 `INVALID_BODY`. Other handlers are unchanged.
+- 5 resolved for trips: the handler calls `api/src/core/trips.ts`, and its SQL is in
+  `api/src/shared/tripsRepository.ts`.
+
 ## Decision
 
 A **modular monolith**: one app and one API, with internal layers and contexts whose import
@@ -33,12 +43,13 @@ or a second team takes ownership of one.
 
 ## Layers
 
-Mapped onto the existing folders (see `design/layout.txt`); there is no separate application layer
-yet.
+Mapped onto the existing folders (see `design/layout.txt`); only the API has a separate application
+layer.
 
 | Layer | Web app (`src/`) | API (`api/src/`) |
 | --- | --- | --- |
-| domain | `domain/`, `utils/`, `types/` | (none yet; follow-up B adds a core) |
+| domain | `domain/`, `utils/`, `types/` | `contract/` |
+| application | (none) | `core/` |
 | infrastructure | `services/`, `config/` | `shared/` |
 | interfaces | `hooks/`, `components/`, `features/`, `app/`, `main.tsx` | `functions/` |
 
@@ -58,10 +69,15 @@ yet.
 - Web app: `interfaces` -> `infrastructure` -> `domain`. In detail:
   - `domain`, `utils`, `types` import no services, hooks or UI.
   - `domain` does not import API wire shapes from `src/types/api`.
+  - `domain` may import types from `api/src/contract`, and values only from its zod-free
+    `constants.ts`.
   - `services` import no hooks or UI.
   - `components` and `hooks` import no `features` or `app` code.
-- API: `functions` -> `shared`; `shared` never imports `functions`; functions do not import each
-  other (tests excepted).
+- API: `functions` -> `core`, `shared`, `contract`; `shared` -> `core`, `contract`; `core` ->
+  `contract`. `shared` never imports `functions`; functions do not import each other (tests
+  excepted).
+  - `contract` imports only zod and its own files (test files are not checked).
+  - `core` imports no `@azure/functions`, `mssql`, `shared` or `functions`.
 - No circular imports anywhere.
 
 Everything not listed is forbidden.
@@ -74,6 +90,9 @@ Each rule above is enforced by a tool, not by review. Existing violations are re
 | Rule | Tool | Config path |
 | --- | --- | --- |
 | Layer and context import direction, no cycles | dependency-cruiser | `.dependency-cruiser.cjs` |
+| `contract` imports only zod and itself (`contract-is-self-contained`) | dependency-cruiser | `.dependency-cruiser.cjs` |
+| `core` has no cloud, SQL or adapter imports (`core-no-cloud-or-db`) | dependency-cruiser | `.dependency-cruiser.cjs` |
+| Web `domain` takes only `constants.ts` values from the contract (`domain-contract-constants-only`) | dependency-cruiser | `.dependency-cruiser.cjs` |
 | Files sit in a layer folder; naming and test locations | software-design layout check | `design/layout.txt` |
 | Unused files and exports | knip | `knip.json` |
 | Types (`strict`) | tsc | `tsconfig.app.json`, `api/tsconfig.json` |
@@ -82,9 +101,11 @@ Each rule above is enforced by a tool, not by review. Existing violations are re
 
 ## Consequences
 
-- New code cannot add a layer violation or cycle without the gate failing; the 7 baselined
-  dependency violations and 30 knip findings are known debt.
-- Thin API handlers and a shared contract need refactors, tracked as follow-up features in
-  `design/follow-ups.md` (B: shared zod contract and thin trips handler, C: break up
-  `AuthenticatedApp`, plus smaller items).
-- The API has no testable core yet; until B lands, handler tests keep mocking `mssql`.
+- New code cannot add a layer violation or cycle without the gate failing; the baselined
+  dependency violations and knip findings (`design/baseline/`) are known debt.
+- Follow-up B (shared zod contract and thin trips handler) is done (2026-12-30). The remaining
+  refactors are tracked in `design/follow-ups.md` (C: break up `AuthenticatedApp`, plus smaller
+  items).
+- The trips core is tested without mocking `mssql` (`api/src/core/trips.test.ts`).
+- The 4 `domain-not-to-wire-types` baseline entries are fixed in code; the gate's ratchet drops
+  them from `design/baseline/` once the work is committed.

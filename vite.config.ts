@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -45,6 +46,9 @@ function versionJsonPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), versionJsonPlugin()],
+  resolve: {
+    alias: { '@contract': fileURLToPath(new URL('./api/src/contract', import.meta.url)) },
+  },
   worker: { format: 'es' },
   define: {
     __APP_VERSION__: JSON.stringify(versionInfo.version),

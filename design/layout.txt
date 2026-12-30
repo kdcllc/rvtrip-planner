@@ -6,13 +6,15 @@
 # Edit freely. Paths are repo-relative with `/`; layer is domain|application|infrastructure|interfaces.
 # Reference: references/contract.md sections 10 and 11.
 
-# Layers map onto the existing folders (ADR 0001); no application layer yet.
+# Layers map onto the existing folders (ADR 0001); only the API has an application layer.
 layer typescript domain src/domain  # detected
 layer typescript domain src/utils  # ADR 0001: pure helpers, move into src/domain over time
 layer typescript domain src/types  # ADR 0001: shared shapes
+layer typescript domain api/src/contract  # ADR 0001: zod contract shared by API and web
 layer typescript infrastructure src/services  # ADR 0001
 layer typescript infrastructure src/config  # ADR 0001
 layer typescript infrastructure api/src/shared  # ADR 0001
+layer typescript application api/src/core  # ADR 0001
 layer typescript interfaces src/hooks  # ADR 0001: React state over services
 layer typescript interfaces src/components  # ADR 0001
 layer typescript interfaces src/features  # ADR 0001

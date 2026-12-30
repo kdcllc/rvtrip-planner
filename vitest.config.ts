@@ -1,8 +1,12 @@
+import { fileURLToPath } from 'node:url'
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: { '@contract': fileURLToPath(new URL('./api/src/contract', import.meta.url)) },
+  },
   define: {
     __APP_VERSION__: JSON.stringify('0.0.0-test'),
     __APP_COMMIT__: JSON.stringify('testsha'),
