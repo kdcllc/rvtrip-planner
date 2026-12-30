@@ -11,6 +11,7 @@ import type {
   PutTripSelectionResponse,
   VersionedTrip,
 } from '../../types/api'
+import { getUserTrips } from '../admin/adminClient'
 import { apiDelete, apiGet, apiPost, apiPut } from '../auth/apiClient'
 import { foldLegacyStopFields, type LegacyTripStop } from '../../domain/trip/stopFields'
 import { createId } from '../../utils/id'
@@ -68,7 +69,10 @@ const foldTripStops = (trip: Trip): Trip => ({
 
 /** Load all trips for the signed-in user (GET /api/trips). */
 export async function loadTrips(): Promise<LoadTripsResult> {
-  const result = await apiGet<GetTripsResponse>('/api/trips')
+  return toLoadResult(await apiGet<GetTripsResponse>('/api/trips'))
+}
+
+function toLoadResult(result: ApiResult<GetTripsResponse>): LoadTripsResult {
   if (result.kind !== 'success') {
     return toCommonFailure(result) ?? { kind: 'error', message: toMessage(result) }
   }
@@ -86,9 +90,17 @@ const isConflictCurrent = (value: unknown): VersionedTrip | null =>
 
 /** Save one trip (PUT /api/trips/{id}); baseVersion null creates. Never throws. */
 export async function saveTrip(trip: Trip, baseVersion: number | null): Promise<SaveTripResult> {
+  return putTrip(`/api/trips/${encodeURIComponent(trip.id)}`, trip, baseVersion)
+}
+
+async function putTrip(
+  path: string,
+  trip: Trip,
+  baseVersion: number | null,
+): Promise<SaveTripResult> {
   try {
     const body: PutTripRequest = { trip, baseVersion }
-    const result = await apiPut<PutTripResponse>(`/api/trips/${encodeURIComponent(trip.id)}`, body)
+    const result = await apiPut<PutTripResponse>(path, body)
     if (result.kind === 'success') return { kind: 'saved', version: result.data.version }
     if (result.kind === 'validation-failure' && result.status === 409) {
       const current = (result as { current?: unknown }).current
@@ -138,6 +150,39 @@ export async function importTrips(trips: Trip[]): Promise<ImportTripsResult> {
     skipped.push(...result.data.skipped)
   }
   return { kind: 'imported', imported, skipped }
+}
+
+/** The persistence operations of one account's trips. */
+export type TripsApi = {
+  loadTrips: typeof loadTrips
+  saveTrip: typeof saveTrip
+  deleteTrip: typeof deleteTrip
+  saveTripSelection: typeof saveTripSelection
+  importTrips: typeof importTrips
+}
+
+/** The signed-in user's trips. */
+export const userTripsApi: TripsApi = {
+  loadTrips,
+  saveTrip,
+  deleteTrip,
+  saveTripSelection,
+  importTrips,
+}
+
+const unsupportedInAdminMode = () => Promise.reject(new Error('Not supported in admin edit mode'))
+
+/** Another user's trips, edited by an admin: load and save only; their selection is left alone. */
+export function createAdminTripsApi(userId: string): TripsApi {
+  const base = `/api/manage/users/${encodeURIComponent(userId)}/trips`
+  return {
+    loadTrips: async () => toLoadResult(await getUserTrips(userId)),
+    saveTrip: (trip, baseVersion) =>
+      putTrip(`${base}/${encodeURIComponent(trip.id)}`, trip, baseVersion),
+    deleteTrip: unsupportedInAdminMode,
+    saveTripSelection: async () => ({ kind: 'saved' }),
+    importTrips: unsupportedInAdminMode,
+  }
 }
 
 /**

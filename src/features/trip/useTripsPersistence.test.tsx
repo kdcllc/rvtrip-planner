@@ -184,3 +184,37 @@ describe('import', () => {
     expect(deleteTrip).not.toHaveBeenCalled()
   })
 })
+
+describe('injected TripsApi', () => {
+  it('loads and saves through it, not through tripStorage', async () => {
+    const tripsApi: storage.TripsApi = {
+      loadTrips: vi.fn().mockResolvedValue({
+        kind: 'loaded',
+        trips: [{ trip: trip('t1', 'mine'), version: 2 }],
+        currentTripId: 't1',
+      }),
+      saveTrip: vi.fn().mockResolvedValue({ kind: 'saved', version: 2 }),
+      deleteTrip: vi.fn(),
+      saveTripSelection: vi.fn(),
+      importTrips: vi.fn(),
+    }
+    const initialState: TripsState = { trips: [trip('t1')], currentTripId: 't1' }
+    const view = renderHook(() =>
+      useTripsPersistence({
+        initialState,
+        initialVersions: { t1: 1 },
+        savedSelection: 't1',
+        onSignOut: vi.fn(),
+        onSessionExpired: vi.fn(),
+        tripsApi,
+      }),
+    )
+    act(() => view.result.current.setTripsState((prev) => ({ ...prev, trips: [trip('t1', 'mine')] })))
+    await advance(SAVE_DEBOUNCE_MS)
+    await act(() => view.result.current.syncTrips('manual'))
+    expect(tripsApi.saveTrip).toHaveBeenCalledWith(trip('t1', 'mine'), 1)
+    expect(tripsApi.loadTrips).toHaveBeenCalledTimes(1)
+    expect(saveTrip).not.toHaveBeenCalled()
+    expect(loadTrips).not.toHaveBeenCalled()
+  })
+})

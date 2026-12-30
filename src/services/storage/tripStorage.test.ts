@@ -10,6 +10,7 @@ vi.mock('../auth/apiClient', () => ({
 import { apiDelete, apiGet, apiPost, apiPut } from '../auth/apiClient'
 import {
   clearLegacyLocalTrips,
+  createAdminTripsApi,
   createNewTrip,
   deleteTrip,
   getCurrentTrip,
@@ -261,5 +262,37 @@ describe('pure helpers stay synchronous', () => {
     expect(getCurrentTrip({ trips: [trip('a')], currentTripId: 'a' })?.id).toBe('a')
     expect(getCurrentTrip({ trips: [], currentTripId: null })).toBeNull()
     expect(getTripsSortedByRecent([trip('o', '2020-01-01'), trip('n', '2024-01-01')]).map((x) => x.id)).toEqual(['n', 'o'])
+  })
+})
+
+describe('createAdminTripsApi', () => {
+  const api = createAdminTripsApi('u1')
+
+  it('loads the target user trips', async () => {
+    get.mockResolvedValue(ok({ trips: [{ trip: trip('a'), version: 2 }], currentTripId: 'a', deletedTrips: [] }))
+    expect(await api.loadTrips()).toEqual({
+      kind: 'loaded',
+      trips: [{ trip: trip('a'), version: 2 }],
+      currentTripId: 'a',
+    })
+    expect(get).toHaveBeenCalledWith('/api/manage/users/u1/trips')
+  })
+
+  it('PUTs to the admin route and reports a 409 as a conflict', async () => {
+    put.mockResolvedValueOnce(ok({ version: 3 }))
+    expect(await api.saveTrip(trip('a'), 2)).toEqual({ kind: 'saved', version: 3 })
+    expect(put).toHaveBeenCalledWith('/api/manage/users/u1/trips/a', { trip: trip('a'), baseVersion: 2 })
+    const current = { trip: trip('a'), version: 5 }
+    put.mockResolvedValueOnce({ kind: 'validation-failure', status: 409, error: 'Version conflict', current } as never)
+    expect(await api.saveTrip(trip('a'), 2)).toEqual({ kind: 'conflict', current })
+  })
+
+  it('keeps the selection local and rejects delete and import without requests', async () => {
+    expect(await api.saveTripSelection('a')).toEqual({ kind: 'saved' })
+    await expect(api.deleteTrip('a')).rejects.toThrow('Not supported in admin edit mode')
+    await expect(api.importTrips([trip('a')])).rejects.toThrow('Not supported in admin edit mode')
+    expect(put).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+    expect(del).not.toHaveBeenCalled()
   })
 })

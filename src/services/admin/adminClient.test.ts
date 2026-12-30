@@ -1,5 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createInvite, declineInvite, listInviteRequests, sendInvite, sendTestEmail } from './adminClient'
+import {
+  createInvite,
+  declineInvite,
+  deleteUser,
+  deleteUserTrip,
+  disableUser,
+  enableUser,
+  getSystemStatus,
+  getUserTrip,
+  getUserTrips,
+  listAdminUsers,
+  listAuditEntries,
+  listInviteCodes,
+  listInviteRequests,
+  restoreUser,
+  restoreUserTrip,
+  revokeInviteCode,
+  sendInvite,
+  sendTestEmail,
+} from './adminClient'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -28,6 +47,36 @@ describe('adminClient', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['listAdminUsers', () => listAdminUsers(), 'GET', '/api/manage/users', undefined],
+    ['disableUser', () => disableUser('u 1'), 'POST', '/api/manage/users/u%201/disable', {}],
+    ['enableUser', () => enableUser('u1'), 'POST', '/api/manage/users/u1/enable', {}],
+    ['deleteUser', () => deleteUser('u1', 'a@b.co'), 'DELETE', '/api/manage/users/u1', { confirmEmail: 'a@b.co' }],
+    ['restoreUser', () => restoreUser('u1'), 'POST', '/api/manage/users/u1/restore', {}],
+    ['listInviteCodes', () => listInviteCodes(), 'GET', '/api/manage/invite-codes', undefined],
+    ['revokeInviteCode', () => revokeInviteCode('abc'), 'POST', '/api/manage/invite-codes/abc/revoke', {}],
+    ['getSystemStatus', () => getSystemStatus(), 'GET', '/api/manage/status', undefined],
+    ['listAuditEntries', () => listAuditEntries(), 'GET', '/api/manage/audit', undefined],
+    [
+      'listAuditEntries with filters',
+      () => listAuditEntries({ userId: 'u1', before: '2026-01-01T00:00:00Z', limit: 10 }),
+      'GET',
+      '/api/manage/audit?userId=u1&before=2026-01-01T00%3A00%3A00Z&limit=10',
+      undefined,
+    ],
+    ['getUserTrips', () => getUserTrips('u1'), 'GET', '/api/manage/users/u1/trips', undefined],
+    ['getUserTrip', () => getUserTrip('u1', 't1'), 'GET', '/api/manage/users/u1/trips/t1', undefined],
+    ['deleteUserTrip', () => deleteUserTrip('u1', 't1', 'West'), 'DELETE', '/api/manage/users/u1/trips/t1', { confirmName: 'West' }],
+    ['restoreUserTrip', () => restoreUserTrip('u1', 't1'), 'POST', '/api/manage/users/u1/trips/t1/restore', {}],
+  ])('%s calls its route', async (_name, call, method, path, body) => {
+    fetchMock.mockResolvedValue(json(200, { ok: true }))
+    expect(await call()).toMatchObject({ kind: 'success', data: { ok: true } })
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(path)
+    expect(init.method).toBe(method)
+    expect(init.body ? JSON.parse(init.body as string) : undefined).toEqual(body)
   })
 
   it('listInviteRequests GETs and returns requests', async () => {

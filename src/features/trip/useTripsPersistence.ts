@@ -7,6 +7,7 @@ import {
   deleteTrip,
   saveTripSelection,
   importTrips,
+  type TripsApi,
 } from '../../services/storage/tripStorage'
 import { mergeServerTrips } from '../../domain/trip/syncMerge'
 import {
@@ -18,6 +19,16 @@ import {
   DEFAULT_WAKE_DELAY_MS,
   MAX_WAKE_DELAY_MS,
 } from './plannerTiming'
+
+// Same as `userTripsApi`, but binds each function at call time so that tests which mock only
+// the named tripStorage exports keep working.
+const defaultTripsApi: TripsApi = {
+  loadTrips: () => loadTrips(),
+  saveTrip: (trip, baseVersion) => saveTrip(trip, baseVersion),
+  deleteTrip: (tripId) => deleteTrip(tripId),
+  saveTripSelection: (currentTripId) => saveTripSelection(currentTripId),
+  importTrips: (trips) => importTrips(trips),
+}
 
 type SaveBanner =
   | { kind: 'none' }
@@ -36,6 +47,11 @@ type UseTripsPersistenceOptions = {
   savedSelection: string | null
   onSessionExpired: () => void | Promise<void>
   onSignOut: () => void | Promise<void>
+  /**
+   * Where trips are loaded and saved. Default: `userTripsApi` (the signed-in user's trips).
+   * Read once on mount; remount the hook to switch accounts.
+   */
+  tripsApi?: TripsApi
 }
 
 type ImportOutcome =
@@ -72,7 +88,9 @@ export function useTripsPersistence({
   savedSelection,
   onSessionExpired,
   onSignOut,
+  tripsApi = defaultTripsApi,
 }: UseTripsPersistenceOptions) {
+  const [api] = useState(tripsApi)
   const [tripsState, setTripsState] = useState<TripsState>(initialState)
   const [saveBanner, setSaveBanner] = useState<SaveBanner>({ kind: 'none' })
   const [conflicts, setConflicts] = useState<Record<string, VersionedTrip | null>>({})
@@ -155,7 +173,7 @@ export function useTripsPersistence({
 
     // False means the pass must stop: the session expired.
     const sendDelete = async (id: string): Promise<boolean> => {
-      const result = await deleteTrip(id)
+      const result = await api.deleteTrip(id)
       if (result.kind === 'saved') {
         pendingDeletesRef.current.delete(id)
         delete versionsRef.current[id]
@@ -182,7 +200,7 @@ export function useTripsPersistence({
         if (!latestStateRef.current.trips.some((t) => t.id === trip.id)) continue
         const baseVersion = versionsRef.current[trip.id] ?? null
         if (baseVersion === null) creatingRef.current.add(trip.id)
-        const result = await saveTrip(trip, baseVersion).finally(() => {
+        const result = await api.saveTrip(trip, baseVersion).finally(() => {
           creatingRef.current.delete(trip.id)
         })
         const deleted = deletedWhileCreatingRef.current.delete(trip.id)
@@ -212,7 +230,7 @@ export function useTripsPersistence({
     if (!retry) {
       const selection = latestStateRef.current.currentTripId
       if (selection !== savedSelectionRef.current) {
-        const result = await saveTripSelection(selection)
+        const result = await api.saveTripSelection(selection)
         if (result.kind === 'session-expired') return expired()
         if (result.kind === 'database-waking') {
           failRetry(result)
@@ -238,7 +256,7 @@ export function useTripsPersistence({
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
     }
     return outcome
-  }, [hasDirtyTrips, scheduleRetry])
+  }, [api, hasDirtyTrips, scheduleRetry])
 
   // Serialises flushes: a caller arriving mid-flush waits, then runs its own pass.
   const flush = useCallback(async (): Promise<FlushOutcome> => {
@@ -422,7 +440,7 @@ export function useTripsPersistence({
         loadingRef.current = true
         const versionsBeforeLoad = { ...versionsRef.current }
         const snapshot = latestStateRef.current
-        let result = await loadTrips()
+        let result = await api.loadTrips()
         for (let wake = 0; result.kind === 'database-waking' && wake < MAX_WAKE_RETRIES; wake += 1) {
           const delay = Math.min(
             (result.retryAfterSeconds ?? DEFAULT_WAKE_DELAY_MS / 1000) * 1000,
@@ -430,7 +448,7 @@ export function useTripsPersistence({
           )
           await new Promise<void>((resolve) => setTimeout(resolve, delay))
           if (unmountedRef.current) return
-          result = await loadTrips()
+          result = await api.loadTrips()
         }
         if (unmountedRef.current) return
 
@@ -506,7 +524,7 @@ export function useTripsPersistence({
         if (!unmountedRef.current) setIsSyncing(false)
       }
     },
-    [flush, needsSave, scheduleRetry],
+    [api, flush, needsSave, scheduleRetry],
   )
 
   // Auto-sync when the tab regains focus. Never on mount, never from timers, and only when
@@ -551,7 +569,7 @@ export function useTripsPersistence({
 
   // Import trips into the account (database); the caller merges `added` into local state.
   const importIntoAccount = useCallback(async (trips: Trip[]): Promise<ImportOutcome> => {
-    const result = await importTrips(trips)
+    const result = await api.importTrips(trips)
     if (result.kind === 'session-expired') {
       void onSessionExpiredRef.current()
       return { ok: false, error: 'Your session expired. Please sign in again.' }
@@ -571,7 +589,7 @@ export function useTripsPersistence({
       }
     }
     return { ok: true, added, skippedCount: result.skipped.length, markSaved }
-  }, [])
+  }, [api])
 
   return {
     tripsState,
