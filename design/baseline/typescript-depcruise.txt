@@ -1,7 +1,3 @@
-depcruise|domain-not-to-wire-types|src/domain/gas/travelPrices.test.ts|src/domain/gas/travelPrices.test.ts → src/types/api.ts
-depcruise|domain-not-to-wire-types|src/domain/gas/travelPrices.ts|src/domain/gas/travelPrices.ts → src/types/api.ts
-depcruise|domain-not-to-wire-types|src/domain/vehicle/garage.test.ts|src/domain/vehicle/garage.test.ts → src/types/api.ts
-depcruise|domain-not-to-wire-types|src/domain/vehicle/garage.ts|src/domain/vehicle/garage.ts → src/types/api.ts
 depcruise|no-circular|api/src/shared/admin.ts|api/src/shared/admin.ts →
 depcruise|services-not-to-ui|src/services/print/printTripPdf.tsx|src/services/print/printTripPdf.tsx → src/features/trip/TripPrintLayout.tsx
 depcruise|utils-not-to-outer-layers|src/utils/distance.ts|src/utils/distance.ts → src/services/maps/routesService.ts
