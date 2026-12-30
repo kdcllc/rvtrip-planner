@@ -39,6 +39,11 @@ export const StopStaySection = ({
       : !values.sourceName
         ? ALL_SITE_TYPES
         : []
+  const legacySiteType =
+    values.sourceSiteType &&
+    !siteTypeOptions.some((type) => type.value === values.sourceSiteType)
+      ? values.sourceSiteType
+      : ''
 
   return (
     <FormSection
@@ -130,6 +135,9 @@ export const StopStaySection = ({
               {type.label}
             </option>
           ))}
+          {legacySiteType && (
+            <option value={legacySiteType}>{legacySiteType} (legacy)</option>
+          )}
         </select>
       </div>
       {requiresCheckInOut(values.sourceSiteType) && (

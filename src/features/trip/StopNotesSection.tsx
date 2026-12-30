@@ -20,6 +20,7 @@ export const StopNotesSection = ({
 }: StopNotesSectionProps) => {
   const noteLength = (values.note || '').length
   const noteRemaining = STOP_NOTE_MAX_LENGTH - noteLength
+  const overLimit = noteRemaining < 0
   const noteSummary = hasText(values.note) ? '1 note' : ''
 
   return (
@@ -38,7 +39,7 @@ export const StopNotesSection = ({
           </span>
         </div>
         <p className="visually-hidden" role="status">
-          {noteRemaining <= NOTE_WARN_THRESHOLD
+          {!overLimit && noteRemaining <= NOTE_WARN_THRESHOLD
             ? noteRemaining === 0
               ? 'Character limit reached.'
               : `${noteRemaining} characters left.`
@@ -49,13 +50,18 @@ export const StopNotesSection = ({
           name="note"
           autoComplete="off"
           value={values.note || ''}
-          onChange={(event) =>
-            onFieldChange('note', event.target.value.slice(0, STOP_NOTE_MAX_LENGTH))
-          }
+          onChange={(event) => onFieldChange('note', event.target.value)}
+          aria-invalid={overLimit ? true : undefined}
+          aria-describedby={overLimit ? 'stop-notes-limit' : undefined}
           maxLength={STOP_NOTE_MAX_LENGTH}
           rows={4}
           placeholder="Parking details, check-in info, reminders…"
         />
+        {overLimit && (
+          <p id="stop-notes-limit" className="field-error" role="status">
+            {-noteRemaining} characters over the limit
+          </p>
+        )}
       </div>
     </FormSection>
   )

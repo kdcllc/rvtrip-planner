@@ -6,7 +6,6 @@ import type {
 } from '../../domain/trip/types'
 import { VEHICLE_ID_PATTERN } from '../../types/api'
 import {
-  STOP_NOTE_MAX_LENGTH,
   foldLegacyStopFields,
   type LegacyTripStop,
 } from '../../domain/trip/stopFields'
@@ -253,7 +252,7 @@ function sanitizeStop(
   const lat = location && typeof location.lat === 'number' ? location.lat : undefined
   const lng = location && typeof location.lng === 'number' ? location.lng : undefined
   const hasLocation = typeof lat === 'number' && typeof lng === 'number'
-  const note = typeof stopData.note === 'string' ? stopData.note.trim().slice(0, STOP_NOTE_MAX_LENGTH) : ''
+  const note = typeof stopData.note === 'string' ? stopData.note.trim() : ''
   const checkInTime =
     typeof stopData.checkInTime === 'string' ? stopData.checkInTime.trim() : ''
   const checkOutTime =

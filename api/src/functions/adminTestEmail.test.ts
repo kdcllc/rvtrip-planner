@@ -11,7 +11,7 @@ vi.mock('@azure/functions', () => ({
 vi.mock('../shared/admin', () => ({ requireAdmin: h.requireAdmin }))
 vi.mock('../shared/email', () => ({ sendTestEmail: h.sendTestEmail }))
 
-import { __setNow } from './adminTestEmail'
+import { __setNow, isApiUser } from './adminTestEmail'
 
 process.env.APP_BASE_URL = 'https://app.example.com'
 process.env.ACS_SENDER_ADDRESS = 'rvtrip@moedim.dev'
@@ -63,6 +63,21 @@ describe('guards', () => {
     const res = await handler(mkReq(false))
     expect(res.status).toBe(403)
     expect(h.requireAdmin).not.toHaveBeenCalled()
+    expect(h.sendTestEmail).not.toHaveBeenCalled()
+  })
+})
+
+describe('isApiUser', () => {
+  it('accepts a complete user and rejects malformed ones', () => {
+    expect(isApiUser(ADMIN)).toBe(true)
+    for (const bad of [null, 'a', {}, { ...ADMIN, id: 1 }, { ...ADMIN, email: undefined }, { ...ADMIN, isAdmin: 'yes' }]) {
+      expect(isApiUser(bad)).toBe(false)
+    }
+  })
+
+  it('a malformed user from requireAdmin is 401 and nothing is sent', async () => {
+    h.requireAdmin.mockResolvedValue({ id: 'a' })
+    expect((await handler(mkReq())).status).toBe(401)
     expect(h.sendTestEmail).not.toHaveBeenCalled()
   })
 })

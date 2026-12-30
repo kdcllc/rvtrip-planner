@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
 import { createId } from '../../utils/id'
 import { buildTruckMapPlaceUrl } from '../../utils/truckMapUrl'
 import { geocodeAddress } from '../../services/geocoding/geocodingService'
@@ -29,6 +30,12 @@ const IDLE_VALIDATION_STATE: StopFormValidationState = {
   predictionStatus: 'idle',
 }
 
+/** Field-by-field comparison of two form snapshots; `undefined` and `''` count as equal. */
+function differsFrom(values: Partial<StopFormValues>, snapshot: Partial<StopFormValues>) {
+  const keys = Object.keys({ ...snapshot, ...values }) as (keyof StopFormValues)[]
+  return keys.some((key) => (values[key] ?? '') !== (snapshot[key] ?? ''))
+}
+
 type StopDrawerInput = {
   onAddStop: (stop: TripStop) => void
   onRemoveStop: (stopId: string) => void
@@ -44,6 +51,11 @@ export function useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop }: StopDra
   const [drawerFormValues, setDrawerFormValues] = useState<Partial<StopFormValues>>({
     ...EMPTY_STOP_FORM_VALUES,
   })
+
+  // Form values as they were when the drawer opened.
+  const [openedValues, setOpenedValues] = useState<Partial<StopFormValues>>(EMPTY_STOP_FORM_VALUES)
+  const isDirty = drawerState.isOpen && differsFrom(drawerFormValues, openedValues)
+  const isNoteOverLimit = (drawerFormValues.note || '').length > STOP_NOTE_MAX_LENGTH
 
   const [drawerError, setDrawerError] = useState('')
   const [drawerErrorField, setDrawerErrorField] = useState<StopFormErrorField | null>(null)
@@ -147,6 +159,7 @@ export function useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop }: StopDra
   // Open drawer for adding a stop
   const openAddDrawer = () => {
     setDrawerFormValues({ ...EMPTY_STOP_FORM_VALUES })
+    setOpenedValues({ ...EMPTY_STOP_FORM_VALUES })
     resetDrawerFeedback({ ...IDLE_VALIDATION_STATE })
     setDrawerState({
       isOpen: true,
@@ -156,7 +169,9 @@ export function useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop }: StopDra
 
   // Open drawer for editing a stop
   const openEditDrawer = (stop: TripStop) => {
-    setDrawerFormValues(stopToFormValues(stop))
+    const values = stopToFormValues(stop)
+    setDrawerFormValues(values)
+    setOpenedValues(values)
     resetDrawerFeedback({
       status: stop.location ? 'valid' : 'idle',
       message: '',
@@ -179,6 +194,8 @@ export function useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop }: StopDra
 
   // Save drawer changes (for both add and edit modes)
   const saveDrawerChanges = async () => {
+    if (isNoteOverLimit) return
+
     clearDrawerError()
 
     const formError = findStopFormError(drawerFormValues)
@@ -273,6 +290,8 @@ export function useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop }: StopDra
   return {
     drawerState,
     drawerFormValues,
+    isDirty,
+    isNoteOverLimit,
     drawerValidationState,
     drawerPredictions,
     drawerError,

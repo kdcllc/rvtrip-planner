@@ -150,7 +150,7 @@ describe('buildStopFields', () => {
     })
   })
 
-  it('omits unparseable costs and caps the note length', () => {
+  it('omits unparseable costs and keeps the whole note', () => {
     const fields = buildStopFields(
       { nightlyCost: 'abc', actualGasCost: '  ', note: 'n'.repeat(STOP_NOTE_MAX_LENGTH + 5) },
       '',
@@ -158,7 +158,7 @@ describe('buildStopFields', () => {
     )
     expect(fields.nightlyCost).toBeUndefined()
     expect(fields.actualGasCost).toBeUndefined()
-    expect(fields.note).toHaveLength(STOP_NOTE_MAX_LENGTH)
+    expect(fields.note).toBe('n'.repeat(STOP_NOTE_MAX_LENGTH + 5))
   })
 
   it('round trips a full stop, omitting id and computed fields from the update', () => {
@@ -208,5 +208,20 @@ describe('findStopFormError', () => {
     expect(findStopFormError({ ...sameDay, checkOutTime: '16:00' })).toBeNull()
     expect(findStopFormError({ ...sameDay, endDate: '2027-01-02' })).toBeNull()
     expect(findStopFormError({ ...sameDay, sourceSiteType: 'Rest Area' })).toBeNull()
+  })
+})
+
+describe('zero costs', () => {
+  const costs = { nightlyCost: 0, actualGasCost: 0, actualFoodCost: 0, actualMiscCost: 0 }
+
+  it('keeps 0 through edit and save', () => {
+    const values = stopToFormValues({ ...fullStop, ...costs })
+    expect(values).toMatchObject({
+      nightlyCost: '0',
+      actualGasCost: '0',
+      actualFoodCost: '0',
+      actualMiscCost: '0',
+    })
+    expect(buildStopFields(values, '', values.location)).toMatchObject(costs)
   })
 })

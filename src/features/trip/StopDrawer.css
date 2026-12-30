@@ -383,6 +383,31 @@
   margin-left: auto;
 }
 
+/* Inline delete / discard prompts */
+.drawer-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.drawer-prompt p {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
+.drawer-prompt button {
+  min-height: 44px;
+}
+
+.drawer-discard {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-danger);
+  background: var(--color-surface);
+  flex-shrink: 0;
+}
+
 /* Scroll behavior for long forms */
 .stop-drawer-content::-webkit-scrollbar {
   width: 6px;

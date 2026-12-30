@@ -43,7 +43,7 @@ async function readBody(req: HttpRequest): Promise<ReadBody> {
   try {
     text = await req.text()
   } catch {
-    return { ok: false, res: error(400, 'Invalid request body') }
+    return { ok: false, res: error(400, 'Invalid request body', 'INVALID_BODY') }
   }
   if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) {
     return { ok: false, res: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') }
@@ -81,7 +81,7 @@ export async function putTrip(req: HttpRequest): Promise<HttpResponseInit> {
     const parsed = PutTripRequestSchema.safeParse(read.body)
     if (!parsed.success) return error(400, formatZodError(parsed.error), 'INVALID_BODY')
     const { trip, baseVersion } = parsed.data
-    if (trip.id !== tripId) return error(400, 'Invalid trip payload')
+    if (trip.id !== tripId) return error(400, 'Invalid trip payload', 'INVALID_BODY')
     const result = await saveTrip(tripsRepository, user.id, trip, baseVersion)
     if (result.kind === 'saved') return json<PutTripResponse>({ version: result.version })
     const body: TripConflictResponse = { error: 'Version conflict', code: 'VERSION_CONFLICT', current: result.current }

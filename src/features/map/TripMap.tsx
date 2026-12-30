@@ -3,7 +3,6 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import polyline from '@mapbox/polyline'
 import type { TripStop } from '../../domain/trip/types'
-import { hasStopDates } from '../../domain/trip/stopFields'
 import type { MapBounds } from '../../services/campsiteSearch'
 import { formatDistance, formatDuration } from '../../utils/distance'
 import { computeRoute } from '../../services/maps/routesService'
@@ -14,6 +13,7 @@ import {
   createRouteLabelElement,
   formatDurationForLabel,
 } from '../../services/maps/mapUtils'
+import { buildStopPopupContent } from './stopPopupContent'
 
 type TripMapProps = {
   stops: TripStop[]
@@ -25,53 +25,6 @@ type TripMapProps = {
 }
 
 const DEFAULT_CENTER: [number, number] = [-115.1398, 36.1699]
-
-const formatStopInfoContent = (stop: TripStop): string => {
-  const dateRange = hasStopDates(stop)
-    ? `${new Date(stop.startDate).toLocaleDateString()} – ${new Date(stop.endDate).toLocaleDateString()}`
-    : 'Dates not set'
-
-  let timeRange = ''
-  if (stop.checkInTime || stop.checkOutTime) {
-    const checkIn = stop.checkInTime ? `Check-in: ${stop.checkInTime}` : ''
-    const checkOut = stop.checkOutTime ? `Check-out: ${stop.checkOutTime}` : ''
-    timeRange = [checkIn, checkOut].filter(Boolean).join(' • ')
-  }
-
-  const distance = stop.distanceFromPreviousMeters
-    ? `${(stop.distanceFromPreviousMeters / 1609.34).toFixed(1)} mi`
-    : ''
-  const fuelCost = stop.estimatedFuelCost
-    ? `$${stop.estimatedFuelCost.toFixed(2)}`
-    : ''
-  const travelInfo = [distance, fuelCost].filter(Boolean).join(' • ')
-
-  const sourceHtml = stop.source
-    ? `<div style="font-size: 0.9em; color: #666; margin-top: 8px;">
-        <strong>${stop.source.name}</strong>
-        ${stop.source.siteType ? `<br>Type: ${stop.source.siteType}` : ''}
-      </div>`
-    : ''
-
-  const noteHtml = stop.note
-    ? `<div style="font-size: 0.9em; color: #666; margin-top: 8px; font-style: italic;">${stop.note}</div>`
-    : ''
-
-  return `
-    <div style="font-family: Arial, sans-serif; padding: 8px; max-width: 280px;">
-      <h3 style="margin: 0 0 4px 0; font-size: 1.1em;">
-        <button type="button" style="padding: 0; border: 0; background: transparent; cursor: pointer; color: #0066cc; text-decoration: underline; font: inherit; text-align: left;" data-stop-nav-id="${stop.id}">${stop.label}</button>
-      </h3>
-      <p style="margin: 0 0 4px 0; font-size: 0.75em; color: #999;">Click title to view in timeline</p>
-      <p style="margin: 0 0 4px 0; font-size: 0.9em; color: #666;">${stop.address}</p>
-      <p style="margin: 0 0 4px 0; font-size: 0.9em;"><strong>${dateRange}</strong></p>
-      ${timeRange ? `<p style="margin: 0 0 4px 0; font-size: 0.9em;">${timeRange}</p>` : ''}
-      ${travelInfo ? `<p style="margin: 0 0 4px 0; font-size: 0.9em; color: #666;">${travelInfo}</p>` : ''}
-      ${sourceHtml}
-      ${noteHtml}
-    </div>
-  `
-}
 
 export const TripMap = ({
   stops,
@@ -236,7 +189,7 @@ export const TripMap = ({
 
         popupRef.current = popup
         popup.setLngLat([stop.location!.lng, stop.location!.lat])
-        popup.setHTML(formatStopInfoContent(stop))
+        popup.setDOMContent(buildStopPopupContent(stop))
         popup.addTo(map)
 
         const popupElement = popup.getElement()

@@ -70,6 +70,8 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
   const {
     drawerState,
     drawerFormValues,
+    isDirty,
+    isNoteOverLimit,
     drawerValidationState,
     drawerPredictions,
     drawerError,
@@ -198,6 +200,8 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
         errorField={drawerErrorField}
         errorKey={drawerErrorKey}
         formValues={drawerFormValues}
+        isDirty={isDirty}
+        isNoteOverLimit={isNoteOverLimit}
         mapBounds={mapBounds}
         isValidatingAddress={isValidatingAddress}
         onFieldChange={handleDrawerFieldChange}

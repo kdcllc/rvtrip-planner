@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StopFormFields, type StopFormValues } from './StopFormFields'
 import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
@@ -95,16 +95,19 @@ describe('StopFormFields notes', () => {
     expect(screen.getByText(`3/${STOP_NOTE_MAX_LENGTH}`)).toBeInTheDocument()
   })
 
-  it('truncates over-long input passed to onFieldChange', () => {
+  it('passes over-long input through unchanged and shows the excess', () => {
     const onFieldChange = vi.fn()
     renderFields({}, { onFieldChange })
     const textarea = screen.getByLabelText('Note')
-    // fireEvent-style change bypasses maxlength, so the handler must slice
+    // fireEvent-style change bypasses maxlength
     const long = 'x'.repeat(STOP_NOTE_MAX_LENGTH + 25)
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
     setter?.call(textarea, long)
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
-    expect(onFieldChange).toHaveBeenCalledWith('note', 'x'.repeat(STOP_NOTE_MAX_LENGTH))
+    expect(onFieldChange).toHaveBeenCalledWith('note', long)
+    cleanup()
+    renderFields({ note: long })
+    expect(screen.getByText('25 characters over the limit')).toBeInTheDocument()
   })
 
   it('announces the remaining characters only near the limit', () => {

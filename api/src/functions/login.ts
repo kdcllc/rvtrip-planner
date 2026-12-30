@@ -1,7 +1,7 @@
 // POST /api/login: password login with per-account lockout and non-enumerating errors.
 import { app } from '@azure/functions'
 import type { HttpRequest, HttpResponseInit } from '@azure/functions'
-import { isAdminEmail } from '../shared/admin'
+import { isAdminEmail } from '../shared/adminEmails'
 import { query, sql } from '../shared/db'
 import { csrfCookie, csrfGuard, error, fromException, json, sessionCookie, withCookies } from '../shared/http'
 import { verify, verifyAgainstDummy } from '../shared/password'

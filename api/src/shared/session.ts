@@ -1,6 +1,6 @@
 // Session create/validate/revoke against dbo.sessions (see db/migrations/001-initial.sql).
 import { randomBytes } from 'node:crypto'
-import { isAdminEmail } from './admin'
+import { isAdminEmail } from './adminEmails'
 import { query, sql } from './db'
 import { readCookie, SESSION_COOKIE, type RequestLike } from './http'
 import type { ApiUser } from './types'

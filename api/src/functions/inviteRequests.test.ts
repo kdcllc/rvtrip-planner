@@ -153,6 +153,16 @@ describe('POST /api/invite-requests', () => {
     expect(h.notify).not.toHaveBeenCalled()
   })
 
+  it('new and known email answer identically, without waiting for the admin emails', async () => {
+    h.notify.mockReturnValue(new Promise(() => {}))
+    dbReturns()
+    const fresh = await inviteRequests(mkReq(good))
+    expect(h.notify).toHaveBeenCalledTimes(2)
+    h.query.mockReset()
+    dbReturns(0, [{ x: 1 }])
+    expect(await inviteRequests(mkReq(good))).toEqual(fresh)
+  }, 1000)
+
   it('duplicate-key race on insert: 200 ok, no email', async () => {
     h.query
       .mockResolvedValueOnce({ recordset: [{ n: 0 }] })
@@ -169,7 +179,7 @@ describe('POST /api/invite-requests', () => {
     const res = await inviteRequests(mkReq(good))
     expect(res).toMatchObject({ status: 200, jsonBody: { ok: true } })
     expect(h.notify).toHaveBeenCalledTimes(2)
-    expect(spy).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
     spy.mockRestore()
   })
 

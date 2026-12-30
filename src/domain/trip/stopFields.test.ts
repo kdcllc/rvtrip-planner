@@ -107,6 +107,13 @@ describe('foldLegacyStopFields', () => {
     expect(r.note!.length).toBeGreaterThan(STOP_NOTE_MAX_LENGTH)
   })
 
+  it('stays idempotent and complete for an over-limit fold', () => {
+    const long = 'y'.repeat(STOP_NOTE_MAX_LENGTH - 1)
+    const once = foldLegacyStopFields(stop({ note: long, reservationNote: 'pull-through' }))
+    expect(once.note).toBe(`${long}\nReservation: pull-through`)
+    expect(foldLegacyStopFields(once)).toBe(once)
+  })
+
   it('is idempotent', () => {
     const once = foldLegacyStopFields(
       stop({ note: 'n', reservationNote: 'r', source: { name: 'Other', fees: 'a b', amenities: 'c' } }),

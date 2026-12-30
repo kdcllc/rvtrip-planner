@@ -125,6 +125,19 @@ describe('tripFile', () => {
     expect(payload.trip.stops[0].startDate).toBe('')
   })
 
+  it('imports a 2,100 character note without cutting it', () => {
+    const note = 'b'.repeat(2100)
+    const { payload } = parseTripFilePayload({
+      version: 1,
+      trip: {
+        id: 't',
+        name: 'n',
+        stops: [{ id: 'u', label: 'U', address: 'X', startDate: '', endDate: '', note }],
+      },
+    })
+    expect(payload.trip.stops[0].note).toBe(note)
+  })
+
   it('builds a stable file name', () => {
     expect(createTripFileName(trip)).toBe('trip-summer-loop-trip-1.json')
     expect(createTripFileName({ ...trip, name: '!!!' })).toBe('trip-untitled-trip-1.json')

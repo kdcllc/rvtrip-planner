@@ -4,7 +4,7 @@ const v = vi.hoisted(() => ({ validateSession: vi.fn() }))
 vi.mock('./session', () => ({ validateSession: v.validateSession }))
 vi.mock('./db', () => ({ DatabaseUnavailableError: class extends Error {} }))
 
-import { isAdminEmail, requireAdmin } from './admin'
+import { requireAdmin } from './admin'
 
 const req = { method: 'GET', headers: { get: () => null } }
 
@@ -15,18 +15,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   delete process.env.ADMIN_EMAILS
-})
-
-describe('isAdminEmail', () => {
-  it('matches case-insensitively', () => {
-    expect(isAdminEmail('BOSS@example.COM')).toBe(true)
-    expect(isAdminEmail('other@example.com')).toBe(true)
-  })
-  it('rejects non-admins and everyone when unset', () => {
-    expect(isAdminEmail('x@example.com')).toBe(false)
-    delete process.env.ADMIN_EMAILS
-    expect(isAdminEmail('boss@example.com')).toBe(false)
-  })
 })
 
 describe('requireAdmin', () => {

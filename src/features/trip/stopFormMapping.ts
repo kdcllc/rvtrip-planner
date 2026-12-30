@@ -1,5 +1,5 @@
 import { requiresCheckInOut } from '../../utils/siteType'
-import { STOP_NOTE_MAX_LENGTH, deriveStopLabel } from '../../domain/trip/stopFields'
+import { deriveStopLabel } from '../../domain/trip/stopFields'
 import type { TripStop, TripStopSourceName } from '../../domain/trip/types'
 import type { StopFormErrorField, StopFormValues } from './StopFormFields'
 
@@ -47,10 +47,10 @@ export function stopToFormValues(stop: TripStop): Partial<StopFormValues> {
     confirmationNumber: stop.confirmationNumber || '',
     siteNumber: stop.siteNumber || '',
     contactPhone: stop.contactPhone || '',
-    nightlyCost: stop.nightlyCost ? String(stop.nightlyCost) : '',
-    actualGasCost: stop.actualGasCost ? String(stop.actualGasCost) : '',
-    actualFoodCost: stop.actualFoodCost ? String(stop.actualFoodCost) : '',
-    actualMiscCost: stop.actualMiscCost ? String(stop.actualMiscCost) : '',
+    nightlyCost: stop.nightlyCost != null ? String(stop.nightlyCost) : '',
+    actualGasCost: stop.actualGasCost != null ? String(stop.actualGasCost) : '',
+    actualFoodCost: stop.actualFoodCost != null ? String(stop.actualFoodCost) : '',
+    actualMiscCost: stop.actualMiscCost != null ? String(stop.actualMiscCost) : '',
   }
 }
 
@@ -115,7 +115,7 @@ export function buildStopFields(
   const resolvedStartDate = isStartingPoint
     ? values.endDate || ''
     : values.startDate || ''
-  const resolvedNote = (values.note || '').trim().slice(0, STOP_NOTE_MAX_LENGTH)
+  const resolvedNote = (values.note || '').trim()
   const trimmedSourceUrl = (values.sourceUrl || '').trim()
   const trimmedSiteType = (values.sourceSiteType || '').trim()
   const trimmedCheckInTime = (values.checkInTime || '').trim()

@@ -139,7 +139,7 @@ export function TripTimeline({
       '(prefers-reduced-motion: reduce)'
     ).matches
     container.scrollTo({ left, behavior: reduceMotion ? 'auto' : 'smooth' })
-  }, [currentStopId])
+  }, [currentStopId, timelineData])
 
   if (!timelineData) {
     return actions ? <div className="trip-timeline-actions">{actions}</div> : null

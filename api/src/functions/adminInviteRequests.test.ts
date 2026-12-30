@@ -238,6 +238,36 @@ describe('POST create invite', () => {
     })
   })
 
+  it('a null name is 400 INVALID_BODY; nothing stored or issued', async () => {
+    setup()
+    const res = await call({ email: 'new@x.y', name: null })
+    expect(res.status).toBe(400)
+    expect(res.jsonBody).toEqual({ error: 'Invalid name', code: 'INVALID_BODY' })
+    expect(h.query).not.toHaveBeenCalled()
+    expect(h.issue).not.toHaveBeenCalled()
+  })
+
+  it('missing APP_BASE_URL: config error, no request row and no invite code', async () => {
+    setup()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    // Unset after the CSRF check, which needs it too.
+    h.requireAdmin.mockImplementation(async () => {
+      delete process.env.APP_BASE_URL
+      return ADMIN
+    })
+    try {
+      expect((await call({ email: 'new@x.y' })).status).toBe(500)
+      expect(inserts()).toHaveLength(0)
+      h.query.mockResolvedValue({ recordset: [row()] })
+      process.env.APP_BASE_URL = 'https://app.example.com'
+      expect((await sendInvite(mkReq())).status).toBe(500)
+      expect(h.issue).not.toHaveBeenCalled()
+    } finally {
+      process.env.APP_BASE_URL = 'https://app.example.com'
+      log.mockRestore()
+    }
+  })
+
   it('blank or missing name defaults to the email local part (max 200)', async () => {
     setup()
     await call({ email: 'dana@x.y' })
