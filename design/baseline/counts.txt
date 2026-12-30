@@ -1,0 +1,2 @@
+typescript-depcruise 7
+typescript-knip 30
