@@ -3,7 +3,7 @@
 // (shared/db query), password hashing (speed) and the ACS email sender are replaced.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type User = { id: string; email: string; password_hash: string; failed_attempts: number; locked_until: Date | null }
+type User = { id: string; email: string; password_hash: string; failed_attempts: number; locked_until: Date | null; disabled_at?: Date; deleted_at?: Date }
 type Session = { token: string; user_id: string; expires_at: Date }
 type ResetToken = { token: string; user_id: string; expires_at: Date; used: boolean }
 
@@ -105,7 +105,9 @@ function installFakeDb() {
     if (/FROM dbo\.sessions s JOIN dbo\.users/.test(text)) {
       const s = sessions().get(v('token'))
       const u = s && users().get(s.user_id)
-      return rs(s && u ? [{ id: u.id, email: u.email, expires_at: s.expires_at }] : [])
+      const hidden = (c: 'disabled_at' | 'deleted_at') => Boolean(u?.[c]) && text.includes(`u.${c} IS NULL`)
+      const visible = s && u && !hidden('disabled_at') && !hidden('deleted_at')
+      return rs(visible ? [{ id: u.id, email: u.email, expires_at: s.expires_at }] : [])
     }
     if (/^DELETE FROM dbo\.sessions WHERE user_id = @userId AND expires_at/.test(text)) {
       for (const [t, s] of sessions()) if (s.user_id === v('userId') && s.expires_at <= v('now')) sessions().delete(t)
@@ -341,6 +343,24 @@ describe('login does not enumerate accounts', () => {
     expect(serialised[1]).toBe(serialised[0])
     expect(serialised[2]).toBe(serialised[0])
     expect(locked.cookies).toBeUndefined()
+  })
+})
+
+describe('disabled accounts are locked out', () => {
+  it('an existing session of a disabled user gets 401 on GET /api/trips', async () => {
+    const { id, jar } = await registerUser()
+    expect((await getTrips(mkReq('GET', jar))).status).toBe(200)
+    users().get(id)!.disabled_at = new Date()
+    expect((await getTrips(mkReq('GET', jar))).status).toBe(401)
+  })
+
+  it('disabled login gets the generic 401, identical to a wrong password', async () => {
+    const { id } = await registerUser()
+    const wrong = await attempt(CREDS.email, 'not the password')
+    users().get(id)!.disabled_at = new Date()
+    const disabled = await attempt(CREDS.email, CREDS.password)
+    expect(disabled.status).toBe(401)
+    expect(JSON.stringify(disabled)).toBe(JSON.stringify(wrong))
   })
 })
 

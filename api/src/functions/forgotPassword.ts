@@ -25,9 +25,11 @@ export async function forgotPassword(req: HttpRequest): Promise<HttpResponseInit
     }
     if (email.length === 0 || email.length > 320 || !EMAIL_PATTERN.test(email)) return json(RESPONSE_BODY)
 
-    const found = await query<{ id: string }>('SELECT id FROM dbo.users WHERE email = @email', {
-      email: { type: sql.NVarChar(320), value: email },
-    })
+    // Disabled and deleted accounts are filtered out, so they answer like unknown ones: no token, no email.
+    const found = await query<{ id: string }>(
+      'SELECT id FROM dbo.users WHERE email = @email AND disabled_at IS NULL AND deleted_at IS NULL',
+      { email: { type: sql.NVarChar(320), value: email } },
+    )
     const user = found.recordset[0]
     if (!user) return json(RESPONSE_BODY)
 

@@ -39,10 +39,11 @@ function mkReq(body: unknown, csrf = true) {
 const good = { token: 'tok123', password: 'a-long-enough-password' }
 
 /** Stateful fake of the token table + other statements. */
-function fakeDb(expiresAt: Date) {
+function fakeDb(expiresAt: Date, blockedColumn?: 'disabled_at' | 'deleted_at') {
+  const blocked = (text: string) => (blockedColumn && text.includes(`u.${blockedColumn} IS NOT NULL`) ? 1 : 0)
   const state = { used: false }
   h.query.mockImplementation(async (text: string) => {
-    if (/^SELECT user_id/.test(text)) return { recordset: [{ user_id: 'u1', expires_at: expiresAt, used: state.used }] }
+    if (/^SELECT user_id/.test(text)) return { recordset: [{ user_id: 'u1', expires_at: expiresAt, used: state.used, blocked: blocked(text) }] }
     if (/UPDATE dbo\.password_reset_tokens/.test(text)) {
       if (state.used || expiresAt.getTime() <= Date.now()) return { recordset: [] }
       state.used = true
@@ -88,6 +89,21 @@ describe('POST /api/reset-password', () => {
     expect(second.status).toBe(400)
     expect(h.revoke).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['disabled_at', 'deleted_at'] as const)(
+    '%s account: valid token gets the invalid-link response and is marked used',
+    async (column) => {
+      h.query.mockResolvedValue({ recordset: [] })
+      const unknown = await resetPassword(mkReq(good))
+      fakeDb(new Date('2026-01-01T00:30:00Z'), column)
+      const res = await resetPassword(mkReq(good))
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res)).toBe(JSON.stringify(unknown))
+      expect(h.query.mock.calls.some((c) => /password_reset_tokens SET used = 1/.test(c[0]))).toBe(true)
+      expect(h.query.mock.calls.some((c) => /UPDATE dbo\.users/.test(c[0]))).toBe(false)
+      expect(h.revoke).not.toHaveBeenCalled()
+    },
+  )
 
   it('an expired token fails (fake timers)', async () => {
     fakeDb(new Date('2026-01-01T00:30:00Z'))

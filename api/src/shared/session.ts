@@ -27,7 +27,8 @@ export async function createSession(userId: string): Promise<CreatedSession> {
 type SessionRow = { id: string; email: string; expires_at: Date | string }
 
 /**
- * Returns the session's user, or null when the cookie is absent, unknown or expired.
+ * Returns the session's user, or null when the cookie is absent, unknown or expired, or
+ * when its account is disabled or soft-deleted.
  *
  * Cleanup lives here because managed Functions have NO timer trigger to purge expired rows.
  * So every lookup opportunistically deletes expired rows for the same user.
@@ -38,6 +39,7 @@ export async function validateSession(request: RequestLike): Promise<ApiUser | n
   const result = await query<SessionRow>(
     `SELECT u.id AS id, u.email AS email, s.expires_at AS expires_at
        FROM dbo.sessions s JOIN dbo.users u ON u.id = s.user_id
+        AND u.disabled_at IS NULL AND u.deleted_at IS NULL
       WHERE s.token = @token`,
     { token: { type: sql.NVarChar(128), value: token } },
   )

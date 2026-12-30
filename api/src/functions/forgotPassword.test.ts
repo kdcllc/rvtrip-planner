@@ -63,6 +63,21 @@ describe('POST /api/forgot-password', () => {
     expect(JSON.stringify(known)).toBe(JSON.stringify(unknown))
   })
 
+  it.each(['disabled_at', 'deleted_at'])('%s account: same bytes as unknown, no token, no email', async (column) => {
+    h.query.mockResolvedValue({ recordset: [] })
+    const unknown = await forgotPassword(mkReq({ email: 'nobody@example.com' }))
+    h.query.mockReset()
+    // Fake: the account exists but is disabled/deleted, so only a query filtering on the column hides it.
+    h.query.mockImplementation(async (text: string) => ({
+      recordset: text.startsWith('SELECT id FROM dbo.users') && !text.includes(`${column} IS NULL`) ? [{ id: 'u1' }] : [],
+    }))
+    const res = await forgotPassword(mkReq({ email: 'me@example.com' }))
+    expect(res.status).toBe(unknown.status)
+    expect(JSON.stringify(res)).toBe(JSON.stringify(unknown))
+    expect(h.query).toHaveBeenCalledTimes(1)
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
   it('invalid email / bad JSON also return the same 200 and touch nothing', async () => {
     const a = await forgotPassword(mkReq({ email: 'nope' }))
     const b = await forgotPassword(mkReq('BAD'))

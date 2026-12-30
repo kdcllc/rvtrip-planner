@@ -138,6 +138,19 @@ describe('POST /api/register', () => {
     expect(res.cookies).toBeUndefined()
   })
 
+  // Disabled and soft-deleted rows stay in dbo.users, so the unique email raises 2627 and
+  // XACT_ABORT rolls the code consumption back: one batch, no follow-up statement.
+  it('email of a disabled or deleted account: answers like any registered email, code untouched', async () => {
+    h.query.mockRejectedValue(Object.assign(new Error('dup'), { number: 2627 }))
+    const res = await register(mkReq(good))
+    expect(res.status).toBe(400)
+    expect(res.jsonBody).toEqual({ error: 'Unable to complete registration' })
+    expect(h.query).toHaveBeenCalledTimes(1)
+    const [text] = h.query.mock.calls[0]
+    expect(text).toMatch(/^SET XACT_ABORT ON;\s*BEGIN TRAN;/)
+    expect(text).not.toMatch(/disabled_at|deleted_at/)
+  })
+
   it('40613: 503 with Retry-After, single attempt', async () => {
     h.query.mockRejectedValue(new DatabaseUnavailableError())
     const res = await register(mkReq(good))

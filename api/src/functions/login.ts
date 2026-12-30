@@ -17,9 +17,11 @@ type UserRow = {
   password_hash: string
   failed_attempts: number
   locked_until: Date | string | null
+  disabled_at: Date | string | null
+  deleted_at: Date | string | null
 }
 
-// One response for unknown email, wrong password and locked account.
+// One response for unknown email, wrong password and locked, disabled or deleted account.
 const invalidCredentials = () => error(401, 'Invalid email or password')
 
 export async function login(req: HttpRequest): Promise<HttpResponseInit> {
@@ -39,7 +41,7 @@ export async function login(req: HttpRequest): Promise<HttpResponseInit> {
     if (!email || !password || email.length > 320 || password.length > 256) return invalidCredentials()
 
     const found = await query<UserRow>(
-      'SELECT id, email, password_hash, failed_attempts, locked_until FROM dbo.users WHERE email = @email',
+      'SELECT id, email, password_hash, failed_attempts, locked_until, disabled_at, deleted_at FROM dbo.users WHERE email = @email',
       { email: { type: sql.NVarChar(320), value: email } },
     )
     const user = found.recordset[0]
@@ -51,7 +53,8 @@ export async function login(req: HttpRequest): Promise<HttpResponseInit> {
     const now = new Date()
     const locked = user.locked_until !== null && new Date(user.locked_until).getTime() > now.getTime()
     const ok = await verify(password, user.password_hash)
-    if (locked) return invalidCredentials()
+    // Checked after verify (no timing shortcut) and before failed-attempt counting.
+    if (locked || user.disabled_at || user.deleted_at) return invalidCredentials()
 
     if (!ok) {
       // Atomic increment. A lapsed lock restarts the count at 1; the lock is set at the threshold.
@@ -74,9 +77,10 @@ export async function login(req: HttpRequest): Promise<HttpResponseInit> {
       return invalidCredentials()
     }
 
-    await query('UPDATE dbo.users SET failed_attempts = 0, locked_until = NULL WHERE id = @id', {
-      id: { type: sql.UniqueIdentifier, value: user.id },
-    })
+    await query(
+      'UPDATE dbo.users SET failed_attempts = 0, locked_until = NULL, last_login_at = SYSDATETIMEOFFSET() WHERE id = @id',
+      { id: { type: sql.UniqueIdentifier, value: user.id } },
+    )
     const session = await createSession(user.id)
     const res = json<LoginResponse>({ user: { id: user.id, email: user.email, isAdmin: isAdminEmail(user.email) } })
     return withCookies(res, sessionCookie(session.token, session.maxAgeSeconds), csrfCookie())
