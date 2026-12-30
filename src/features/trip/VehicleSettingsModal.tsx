@@ -7,8 +7,8 @@ import {
   TANK_GALLONS_MIN,
   VEHICLE_NAME_MAX_LENGTH,
   VEHICLES_MAX,
-  type FuelType,
-} from '../../types/api'
+} from '@contract/constants'
+import type { FuelType } from '@contract/vehicle'
 import type { GasPriceLookupResult } from '../../domain/gas/types'
 import { getDefaultVehicle } from '../../domain/vehicle/garage'
 import './StopDrawer.css'

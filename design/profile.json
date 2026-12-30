@@ -1,0 +1,1 @@
+{"stacks":["typescript"],"unsupported":[],"hosting":"functions","mode":"brownfield","signals":["api/package.json","package.json","api/tsconfig.json","tsconfig.app.json","tsconfig.json","tsconfig.node.json","tsconfig.strict.json","api/host.json"],"monorepo":true}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FUEL_PRICE_MAX_RANGE_DAYS } from '../../types/api'
+import { FUEL_PRICE_MAX_RANGE_DAYS } from '@contract/constants'
 import {
   buildStopPrices,
   pickWeeklyPrice,

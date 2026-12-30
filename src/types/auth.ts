@@ -1,35 +1,21 @@
-// Client-side mirror of api/src/shared/types.ts. Redeclared (not imported) because
-// api/ and src/ compile as separate projects. Keep structurally in sync.
+// Auth API body shapes come from api/src/contract/api.ts (type-only re-exports).
 
-export type AuthUser = {
-  id: string
-  email: string
-  isAdmin: boolean
-}
-
-/** Body of every API error response. */
-export type ApiErrorBody = {
-  error: string
-  code?: string
-}
-
-export type PingResponse = { ok: true }
-
-export type RegisterRequest = { email: string; password: string; inviteCode: string }
-export type RegisterResponse = { user: AuthUser }
-
-export type LoginRequest = { email: string; password: string }
-export type LoginResponse = { user: AuthUser }
-
-export type LogoutResponse = { ok: true }
-
-export type MeResponse = { user: AuthUser }
-
-export type ForgotPasswordRequest = { email: string }
-export type ForgotPasswordResponse = { ok: true }
-
-export type ResetPasswordRequest = { token: string; password: string }
-export type ResetPasswordResponse = { ok: true }
+export type {
+  ApiUser as AuthUser,
+  /** Body of every API error response. */
+  ApiError as ApiErrorBody,
+  PingResponse,
+  RegisterRequest,
+  RegisterResponse,
+  LoginRequest,
+  LoginResponse,
+  LogoutResponse,
+  MeResponse,
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
+} from '@contract/api'
 
 /** Discriminated outcome of every API call. */
 export type ApiResult<T> =

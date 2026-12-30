@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { VersionedTrip } from '../../types/api'
+import type { VersionedTrip } from '@contract/api'
 import { mergeServerTrips, type SyncMergeInput } from './syncMerge'
 import type { Trip } from './types'
 

@@ -1,0 +1,46 @@
+# design/layout.txt: where each stack's source lives and how it is named (software-design).
+# The layout unit of the gate enforces it: layout/missing-layer, layout/misplaced, layout/naming,
+# layout/test-location. Every directive below was written by `layout.sh detect`:
+#   # detected   found in this repository
+#   # suggested  the stack standard, nothing matching exists yet
+# Edit freely. Paths are repo-relative with `/`; layer is domain|application|infrastructure|interfaces.
+# Reference: references/contract.md sections 10 and 11.
+
+# Layers map onto the existing folders (ADR 0001); only the API has an application layer.
+layer typescript domain src/domain  # detected
+layer typescript domain src/utils  # ADR 0001: pure helpers, move into src/domain over time
+layer typescript domain src/types  # ADR 0001: shared shapes
+layer typescript domain api/src/contract  # ADR 0001: zod contract shared by API and web
+layer typescript infrastructure src/services  # ADR 0001
+layer typescript infrastructure src/config  # ADR 0001
+layer typescript infrastructure api/src/shared  # ADR 0001
+layer typescript application api/src/core  # ADR 0001
+layer typescript interfaces src/hooks  # ADR 0001: React state over services
+layer typescript interfaces src/components  # ADR 0001
+layer typescript interfaces src/features  # ADR 0001
+layer typescript interfaces src/app  # ADR 0001
+exclude src/main.tsx  # ADR 0001: entry point (interfaces)
+layer typescript interfaces api/src/functions  # ADR 0001: thin trigger adapters
+source typescript ts tsx  # suggested
+naming typescript file camelCase  # detected
+naming typescript dir camelCase  # ADR 0001: matches existing folders (tripFile)
+tests typescript *.test.ts  # detected
+tests typescript *.test.tsx  # detected
+
+exclude **/node_modules/  # suggested
+exclude **/bin/  # suggested
+exclude **/obj/  # suggested
+exclude **/.venv/  # suggested
+exclude **/dist/  # suggested
+exclude db/migrations/  # suggested
+exclude **/Migrations/  # suggested
+exclude eslint.config.js  # suggested
+exclude staticwebapp.config.json  # suggested
+exclude swa-cli.config.json  # suggested
+exclude vite.config.ts  # suggested
+exclude vitest.config.ts  # suggested
+exclude conftest.py  # suggested
+exclude setup.py  # suggested
+exclude *.d.ts  # suggested
+exclude src/assets/  # ADR 0001: static assets
+exclude **/__fixtures__/  # ADR 0001: test data

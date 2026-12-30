@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { VEHICLES_MAX } from '../../types/api'
+import { VEHICLES_MAX } from '@contract/constants'
 import {
   DEFAULT_MPG,
   addVehicle,

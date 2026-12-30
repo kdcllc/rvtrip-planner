@@ -1,0 +1,18 @@
+knip|knip-unused-exported-types|src/domain/gas/travelPrices.ts|PriceBasis
+knip|knip-unused-exported-types|src/domain/trip/types.ts|ReservationStatus, TripStopSource
+knip|knip-unused-exported-types|src/hooks/useVehicleSettings.ts|VehicleSettings
+knip|knip-unused-exported-types|src/services/geocoding/autocompleteService.ts|AutocompleteSuggestion
+knip|knip-unused-exported-types|src/services/geocoding/geocodingService.ts|GeocodingProvider
+knip|knip-unused-exported-types|src/types/api.ts|ApiError, PutVehiclesRequest
+knip|knip-unused-exported-types|src/utils/distance.ts|DistanceResult
+knip|knip-unused-exports|src/hooks/AuthProvider.tsx|MAX_WAKE_RETRIES
+knip|knip-unused-exports|src/hooks/useVersionCheck.ts|VERSION_POLL_INTERVAL_MS
+knip|knip-unused-exports|src/services/auth/apiClient.ts|apiRequest
+knip|knip-unused-exports|src/services/campsiteSearch.ts|extractStateFromAddress
+knip|knip-unused-exports|src/services/geocoding/autocompleteService.ts|createOpenSourceAutocompleteProvider
+knip|knip-unused-exports|src/services/geocoding/geocodingService.ts|createOpenSourceGeocodingProvider
+knip|knip-unused-exports|src/services/tripFile/tripFile.ts|TRIPS_BACKUP_KIND, TRIPS_BACKUP_VERSION
+knip|knip-unused-exports|src/types/api.ts|VEHICLES_BODY_MAX_BYTES, VEHICLE_ID_MAX_LENGTH
+knip|knip-unused-exports|src/utils/costCalculation.ts|calculateStopCosts
+knip|knip-unused-exports|src/utils/date.ts|formatDate
+knip|knip-unused-exports|src/utils/distance.ts|fetchDistanceBetweenStops

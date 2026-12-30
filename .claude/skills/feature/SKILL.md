@@ -14,7 +14,7 @@ to `implementer`/`test-writer`; verification to `evaluator`. Read
 - You never write or edit product code yourself.
 - Every subagent gets a complete context package.
 - No phase advances without evaluator PASS / PASS (with notes) / APPROVED.
-- Fixes and revisions are ALWAYS re-evaluated. No exception.
+- Fixes and revisions are always re-evaluated.
 - Max 3 evaluation cycles per phase/task; Phase 4 fix cycles and cycle-3 exhaustion follow `reference/fix-cycles.md`. Other phases escalate.
 - Every spawn passes model explicitly; log records requested vs reported.
   `inherit` only when a tier is unpinned.
@@ -75,10 +75,12 @@ Decision gate: multiple approaches → present tradeoffs and **wait**.
 
 | Layer touched | Skills to include in context package | Rule files to cite |
 |---------------|--------------------------------------|--------------------|
-| `src/types`, `src/config`, `src/domain/**` | `typescript-advanced-types`, `vitest` | `.github/instructions/reactjs.instructions.md` |
-| `src/services/**` | `vitest`, `typescript-advanced-types` | `.github/instructions/reactjs.instructions.md` |
-| `src/hooks/**` | `vercel-react-best-practices`, `vitest` | `.github/instructions/reactjs.instructions.md` |
-| `src/features/**`, `src/components/**`, `src/app/**` | `vercel-react-best-practices`, `web-design-guidelines`, `accessibility`, `vitest` | `.github/instructions/reactjs.instructions.md` |
+| `src/types`, `src/config`, `src/domain/**` | `typescript-advanced-types`, `vitest` | `.agents/instructions/reactjs.md` |
+| `src/services/maps/**` | `maplibre-tile-sources`, `maplibre-cartography`, `vitest` | `.agents/instructions/reactjs.md` |
+| `src/services/**` | `vitest`, `typescript-advanced-types` | `.agents/instructions/reactjs.md` |
+| `src/hooks/**` | `vercel-react-best-practices`, `vitest` | `.agents/instructions/reactjs.md` |
+| `src/features/**`, `src/components/**`, `src/app/**` | `vercel-react-best-practices`, `web-design-guidelines`, `accessibility`, `vitest` (+ `maplibre-cartography` for map views, `vercel-react-view-transitions` for animated transitions) | `.agents/instructions/reactjs.md` |
+| `api/**`, `db/**` | `azure-sql-database`, `vitest`, `typescript-advanced-types` | — |
 | `infra/**`, `azure.yaml`, `staticwebapp.config.json` | `azure-validate`, then `azure-deploy` | — |
 | `.github/workflows/**` | `github-actions-templates` | — |
 | `README.md`, `QUICKSTART.md`, `DEPLOYMENT.md`, `docs/**` (docs phase) | `documentation-writer` | — |
@@ -141,20 +143,19 @@ Read `.claude/skills/align-docs/SKILL.md` and execute. Docs-only — never code;
 
 Read `.claude/skills/ship-pr/SKILL.md`: draft PR, **wait for approval**, push if needed; report URL. Skip on default branch (say so) or user decline.
 
-## Orchestration log (append-only spawn ledger)
+## Orchestration log (append-only)
 
 `_memory/work/goals/[goal]/orchestration-log.md` ONLY via `_kit/log-spawn.sh` (Win:
-`_kit\log-spawn.cmd`; Git for Windows — ORCHESTRATION.md). **Before** spawn: full package at
-`_memory/work/goals/[goal]/spawns/NN-context.md` (NN = next free number), then `_kit/log-spawn.sh spawn --goal [goal] --agent [agent] --phase "…" --model-requested [id] --context [that file] [--writes --why --expect]` (measures `context_chars`).
-**After**: verbatim report at `spawns/NN-report.md`, then `_kit/log-spawn.sh outcome --goal [goal] --spawn NN --report [that file] --verdict "…" --model-reported "…"` (`model_check`,
-`report_chars`, `io_est_tokens`, `work_est_tokens`; `n/a` → flag evaluator). Roles
+`_kit\log-spawn.cmd`; Git for Windows — ORCHESTRATION.md). **Before** spawn: package at
+`_memory/work/goals/[goal]/spawns/NN-context.md` (NN = next free), then `_kit/log-spawn.sh spawn --goal [goal] --agent [agent] --phase "…" --model-requested [id] --context [that file] [--writes --why --expect]` (measures `context_chars`).
+**After**: verbatim report at `spawns/NN-report.md`, then `_kit/log-spawn.sh outcome --goal [goal] --spawn NN --report [that file] --verdict "…" --model-reported "…"` (`model_check`, `report_chars`, `*_est_tokens`; `n/a` → flag evaluator). Roles
 (`evaluator`, `qa-evaluator`, `diagnostician`): re-spawn once on `MISMATCH`; second → escalate.
 Workers: log+continue. `unverified`: log only. Phase/ladder (**rung name**)/guard trips/skips: `_kit/log-spawn.sh note --goal [goal] --text "…"`.
-No placeholder lines ("TBD"). Append-only — rejections/respawns are new entries.
+No placeholder lines ("TBD"). Append-only; rejections/respawns are new entries.
 
 ## Context packages
 
-Every launch (= the `spawns/NN-context.md` file) uses this structure:
+Each launch (`spawns/NN-context.md`) uses:
 
 ```
 You are the [subagent-name] subagent. Read: .claude/agents/[subagent-name].md
@@ -177,7 +178,13 @@ CURRENT_DATETIME: [literal ISO timestamp — never guess dates]
 [the task's `writes` block copied verbatim — the ONLY paths this subagent may create or modify]
 
 ## Model
-requested: [resolved ID from the model map for this agent's tier] · tier: [fast|light|frontier] · rotation: [cycle N or n/a]
+requested: [model-map ID for this agent's tier] · tier: [fast|light|frontier] · rotation: [cycle N or n/a]
+
+## Budget
+[per .claude/skills/dispatch-budget/SKILL.md]
+
+## Context contract
+[cap, path:line refs, ≤ 2 KB return]
 
 ## Rules
 [must-do / must-not-do constraints for this task]
@@ -188,7 +195,7 @@ requested: [resolved ID from the model map for this agent's tier] · tier: [fast
 
 ## Report integrity
 
-Verbatim report at `spawns/NN-report.md` — never edit; log references it. Paraphrase only in summary. Repository safety: ORCHESTRATION.md § Repository safety (backup; post-spawn HEAD/config/fence check).
+Never edit `spawns/NN-report.md`; log references it. Paraphrase only in summary. ORCHESTRATION.md § Repository safety (backup; post-spawn HEAD/config/fence check).
 
 ## Escalation format
 

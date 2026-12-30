@@ -1,0 +1,3 @@
+depcruise|no-circular|api/src/shared/admin.ts|api/src/shared/admin.ts →
+depcruise|services-not-to-ui|src/services/print/printTripPdf.tsx|src/services/print/printTripPdf.tsx → src/features/trip/TripPrintLayout.tsx
+depcruise|utils-not-to-outer-layers|src/utils/distance.ts|src/utils/distance.ts → src/services/maps/routesService.ts

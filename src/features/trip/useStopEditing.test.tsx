@@ -1,0 +1,143 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TripStop, TripsState } from '../../domain/trip/types'
+import { geocodeAddress } from '../../services/geocoding/geocodingService'
+import { computeRoute } from '../../services/maps/routesService'
+import { useStopEditing } from './useStopEditing'
+
+vi.mock('../../services/geocoding/geocodingService', () => ({ geocodeAddress: vi.fn() }))
+vi.mock('../../services/maps/openSourceRouting', () => ({
+  createOpenSourceRoutingProvider: vi.fn(() => ({ id: 'fake' })),
+}))
+vi.mock('../../services/maps/routesService', () => ({
+  setRoutingProvider: vi.fn(),
+  computeRoute: vi.fn(),
+}))
+
+const stop = (id: string, over: Partial<TripStop> = {}) =>
+  ({
+    id, label: id, address: `${id} street`, location: { lat: 1, lng: 2 },
+    startDate: '2026-06-01', endDate: '2026-06-02', status: 'ready', ...over,
+  }) as TripStop
+
+const setup = (stops: TripStop[]) => {
+  const initial = {
+    currentTripId: 't1',
+    trips: [{ id: 't1', name: 'T', stops, updatedAt: 'old' }],
+  } as unknown as TripsState
+  const clearStop = vi.fn()
+  const view = renderHook(() => {
+    const [state, setTripsState] = useState(initial)
+    const currentTrip = state.trips[0]
+    const editing = useStopEditing({
+      currentTrip, currentStops: currentTrip.stops, setTripsState, clearStop,
+    })
+    return { state, ...editing }
+  })
+  const current = () => view.result.current.state.trips[0]
+  return { ...view, clearStop, current, ids: () => current().stops.map((s) => s.id) }
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.mocked(geocodeAddress).mockReset()
+  vi.mocked(computeRoute).mockReset()
+})
+
+describe('useStopEditing', () => {
+  it('adds a stop in date order, keeping the starting point first', () => {
+    const view = setup([
+      stop('home', { label: 'Starting point', startDate: '2026-07-01' }),
+      stop('late', { startDate: '2026-06-20' }),
+    ])
+    act(() => view.result.current.addStop(stop('early', { startDate: '2026-06-05' })))
+    expect(view.ids()).toEqual(['home', 'early', 'late'])
+    expect(view.current().updatedAt).not.toBe('old')
+  })
+
+  it('updates only the targeted stop', () => {
+    const view = setup([stop('a'), stop('b')])
+    act(() => view.result.current.updateStop('b', { nightlyCost: 55 }))
+    expect(view.current().stops.map((s) => s.nightlyCost)).toEqual([undefined, 55])
+  })
+
+  it('removes a stop and clears its weather', () => {
+    const view = setup([stop('a'), stop('b')])
+    act(() => view.result.current.removeStop('a'))
+    expect(view.ids()).toEqual(['b'])
+    expect(view.clearStop).toHaveBeenCalledWith('a')
+  })
+
+  it('reorders stops and ignores moves past either end', () => {
+    const view = setup([stop('a'), stop('b')])
+    act(() => view.result.current.reorderStops('b', 'up'))
+    expect(view.ids()).toEqual(['b', 'a'])
+    act(() => view.result.current.reorderStops('b', 'up'))
+    act(() => view.result.current.reorderStops('a', 'down'))
+    expect(view.ids()).toEqual(['b', 'a'])
+  })
+
+  it('never moves a stop above the starting point', () => {
+    const view = setup([stop('home', { label: 'Starting point' }), stop('a')])
+    act(() => view.result.current.reorderStops('a', 'up'))
+    act(() => view.result.current.reorderStops('home', 'down'))
+    expect(view.ids()).toEqual(['home', 'a'])
+  })
+
+  it('requests geocoding for a stop without a location and marks it in progress', async () => {
+    vi.mocked(geocodeAddress).mockReturnValue(new Promise(() => {}))
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('geocoding'))
+    expect(geocodeAddress).toHaveBeenCalledWith('a street')
+  })
+
+  it('applies a geocode result: the stop gets its location and becomes ready', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue({ location: { lat: 40, lng: -105 } } as never)
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('ready'))
+    expect(view.current().stops[0].location).toEqual({ lat: 40, lng: -105 })
+  })
+
+  it('marks a stop as error when the address is not found', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue(null as never)
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('error'))
+    expect(view.current().stops[0].location).toBeUndefined()
+  })
+
+  it('leaves a manual entry idle (not error) without coordinates and does not retry it', async () => {
+    vi.mocked(geocodeAddress).mockResolvedValue(null as never)
+    const view = setup([stop('m', { location: undefined, status: 'idle', manualEntry: true })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('idle'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(geocodeAddress).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a result for an address edited mid-geocode and geocodes the new address', async () => {
+    let resolveOld: (v: unknown) => void = () => {}
+    vi.mocked(geocodeAddress).mockImplementation((address: string) =>
+      address === 'a street'
+        ? (new Promise((r) => (resolveOld = r)) as never)
+        : (Promise.resolve({ location: { lat: 7, lng: 8 } }) as never),
+    )
+    const view = setup([stop('a', { location: undefined, status: 'idle' })])
+    await waitFor(() => expect(view.current().stops[0].status).toBe('geocoding'))
+    act(() => view.result.current.updateStop('a', { address: 'new street' }))
+    await act(async () => resolveOld({ location: { lat: 1, lng: 1 } }))
+    await waitFor(() => expect(view.current().stops[0].location).toEqual({ lat: 7, lng: 8 }))
+    expect(view.current().stops[0].status).toBe('ready')
+    expect(geocodeAddress).toHaveBeenLastCalledWith('new street')
+  })
+
+  it('writes route distances into the trip when routes are enabled', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    vi.mocked(computeRoute).mockResolvedValue({
+      polyline: '', distanceMeters: 4200, duration: '60s',
+    })
+    const view = setup([stop('a'), stop('b', { location: { lat: 3, lng: 4 } })])
+    await waitFor(() =>
+      expect(view.current().stops[1].distanceFromPreviousMeters).toBe(4200),
+    )
+  })
+})

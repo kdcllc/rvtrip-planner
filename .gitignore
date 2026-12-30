@@ -25,7 +25,6 @@ dist-ssr
 
 # Azure Developer CLI
 .azure/
-_kit/
 _goals/**/**/spawns
 _memory/.index/
 _memory/raw/
@@ -49,3 +48,4 @@ coverage/
 # Generated slim API deploy package (api/scripts is the SWA apiLocation; only the build script is tracked)
 api/scripts/*
 !api/scripts/build-deploy.mjs
+design/.preflight-*

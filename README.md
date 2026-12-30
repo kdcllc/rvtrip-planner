@@ -117,7 +117,7 @@ src/
   services/       Network, storage, routing, geocoding, weather, auth and other clients
   hooks/          React context providers and hooks
   config/env.ts   The only place the browser build reads environment variables
-api/              Azure Functions API (functions in api/src/functions, shared code in api/src/shared)
+api/              Azure Functions API (api/src: functions, core, shared, and the contract the web app also imports)
 db/               SQL migrations (db/migrations) and database notes
 infra/            Bicep templates used by azd
 scripts/          Database migration, CI and Azure helper scripts

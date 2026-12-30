@@ -6,10 +6,8 @@ import {
   VEHICLES_MAX,
   VEHICLE_ID_PATTERN,
   VEHICLE_NAME_MAX_LENGTH,
-  type Vehicle,
-  type VehicleGarage,
-  type VehicleProfile,
-} from '../../types/api'
+} from '@contract/constants'
+import type { Vehicle, VehicleGarage, VehicleProfile } from '@contract/vehicle'
 
 export const DEFAULT_MPG = 25
 

@@ -70,7 +70,7 @@ No subagent inherits the fatigue, sunk cost, or drifted assumptions of the sessi
 spawned it. The orchestrator itself is still one long session, which is why its state
 lives in files rather than in the conversation.
 
-Exception for re-checks: the evaluator is resumed with a delta prompt listing the applied fixes (Phase 4/5 deltas list the applied fixes plus every earlier required-fixes list); Phase 3 deltas quote newly written passages and Phase 3 attempt 3 is a fresh spawn per `reference/goal-revisions.md`. The implementer may be resumed for fix cycle 1 only (cycles 2–3
+Exception for re-checks: the evaluator is resumed with a delta prompt listing the applied fixes (Phase 4/5 deltas list the applied fixes plus every earlier required-fixes list); Phase 3 deltas quote newly written passages and Phase 3 attempt 3 is a fresh spawn per `reference/goal-revisions.md`. Delta prompts still carry `## Budget` and `## Context contract`. The implementer may be resumed for fix cycle 1 only (cycles 2–3
 are fresh spawns) except a line-patch-only NEEDS FIXES verdict (every required fix
 tagged `[line-patch]`) resumes the same executor (`implementer`/`test-writer`) in
 apply-verbatim mode on any cycle without model rotation, still counting toward the
@@ -160,6 +160,7 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `task-criteria` | Reference | Criteria for task evaluation |
 | `qa-criteria` | Reference | Criteria for user-facing QA evaluation |
 | `test-ladder` | Supporting | New tests → impacted tests mid-cycle; full suites (rung 3) only at cycle end |
+| `dispatch-budget` | Reference | Read before every spawn: tier/scaffold, `## Budget`, `## Context contract` |
 | `align-docs` | Coordinator | Phase 6: evaluator-gated sync of all docs to shipped code (docs-only) |
 | `ship-pr` | Delivery | Phase 7: draft + create the PR/MR on the project's forge, or hand over (approval-gated) |
 | `vercel-react-best-practices` | Supporting | React 19 component, hook and rendering-performance rules (`vercel-labs/agent-skills`) |
@@ -171,8 +172,12 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `azure-deploy` | Supporting | Executes `azd` deployment for the already-prepared SWA target (`microsoft/azure-skills`) |
 | `github-actions-templates` | Supporting | CI workflow patterns for `.github/workflows/{pr-checks,azure-dev}.yml` (`wshobson/agents`) |
 | `documentation-writer` | Supporting | Diátaxis-style authoring for README/QUICKSTART/DEPLOYMENT updates in the docs phase (`github/awesome-copilot`) |
+| `azure-sql-database` | Supporting | Azure SQL schema, query and connection patterns for `api/` (`mssql`) and `db/migrations` (`microsoftdocs/agent-skills`) |
+| `maplibre-tile-sources` | Supporting | Choosing GeoJSON vs vector/raster tile sources for MapLibre GL JS map data (`maplibre/maplibre-agent-skills`) |
+| `maplibre-cartography` | Supporting | MapLibre layer ordering, label/symbol legibility and route styling (`maplibre/maplibre-agent-skills`) |
+| `vercel-react-view-transitions` | Supporting | React View Transition API for animated view and state changes (`vercel-labs/agent-skills`) |
 
-> Every kit skill (`goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `align-docs`,
+> Every kit skill (`goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `dispatch-budget`, `align-docs`,
 > `ship-pr`, `auto-loop`, and `feature`, `research` and `memory-capture` too) sets
 > `disable-model-invocation: true` — they load via `/name` or a cited path, never by
 > auto-discovery. The kit is **opt-in**: ordinary work in this repo follows the project's own
@@ -634,6 +639,8 @@ Every subagent invocation requires a complete context package:
 │  SECTION 4: CONSTRAINTS                                           │
 │  "## Write fence" (the task's `writes` block copied verbatim)     │
 │  "## Model" (requested ID · tier · rotation)                      │
+│  "## Budget" (tokens · context_cap · usd · wall_clock)            │
+│  "## Context contract" (cap · refs · return ≤ 2 KB)               │
 │  "## Rules" or "## Critical Requirements"                         │
 │  - Must do X (e.g. reuse shared core modules)                     │
 │  - Must NOT do Y (e.g. re-implement auth, hit live services)      │
@@ -643,6 +650,17 @@ Every subagent invocation requires a complete context package:
 │  "[Exact structure expected in response]"                         │
 └───────────────────────────────────────────────────────────────────┘
 ```
+
+`## Budget` and `## Context contract` are required in every package. `## Budget` carries `tokens`,
+`context_cap` (bytes), `usd`, `wall_clock` and `remaining_story_budget` (`unknown` / `n/a` if unknown).
+Tiers: frontier (`full`) 40000 tokens / 6000 bytes; light (`full`)
+20000 / 15000; fast (`full`) 4000 / 2000; the Claude Code and Cursor model map repeats
+them in `## Dispatch budgets`. `## Context contract`: body ≤ `context_cap`; `path:line-range`
+references with ≤ 40 quoted lines; no pasted logs or whole files; only matching rule files; return
+≤ 2 KB plus paths to full outputs under `_memory/work/goals/<goal>/evidence/`. Frontier roles get a
+full step list by default (thin `## Rules` is the opt-in), as do light and fast roles. Long jobs: name the expected duration;
+detach anything past the tool maximum. Outside Codex, read `.claude/skills/dispatch-budget/SKILL.md`
+before each spawn. Checks warn and never block.
 
 ### Orchestration log (spawn ledger)
 
@@ -654,6 +672,16 @@ work_est_tokens totals are "see latest entry" — the script never rewrites a li
 `io_est_tokens` and `work_est_tokens` measure dispatch volume only — they do not count
 cache reads or main-session growth. At every phase boundary, append a `note` in this
 format: `Phase N complete: spawns=K · running io=X · running work=Y · main session=<harness-reported %|unknown>`.
+With hook telemetry on, every phase note also ends with ` · at=<UTC ts>`, where the ts comes
+from `date -u +%Y-%m-%dT%H:%M:%SZ` when the note is written. Before writing a note, run
+`_kit/hook-log.sh summary --since <ts>` with the previous phase note's `at=` value (for the
+first phase note: the `at=` of a `Goal created · at=<UTC ts>` note you write when the goal
+folder is created in Phase 2, whose ts is the `date -u` value you captured at the start of
+Phase 1, so Phase 1 alignment and the Phase 2 prune and recall fall inside the first window).
+Append its `total` usage line as ` · real in=<N> cw=<N> cr=<N> out=<N> hit=<P>%` (or `hit=-`
+with no percent sign), copied as the summary prints it. When the summary prints no usage
+section (Cursor, no jq, unreadable or Windows drive-letter transcripts), append ` · real unknown`.
+`main` counts completed turns only, so a long turn's usage lands in the phase where that turn ends.
 At Phase 4 task or ready-group boundaries, when the harness shows the main session past
 ~60% of its context window, recommend compaction or a fresh session to the user (never
 compact automatically) and log that recommendation in a `note`.
@@ -670,6 +698,13 @@ Four subcommands (`--help` lists every flag):
   appends `### <ts> — SPAWN A (P) [#NN]` plus bullet lines for agent · model requested,
   why, writes claim, expected output, and `context: <path> · context_chars: <N>` (N =
   measured file bytes).
+  The optional `--budget-tokens N` and
+  `--context-cap B` flags add one `- budget: budget_tokens: N ·
+  context_cap: B · over_cap: <yes|no|n/a> · contract: <present|missing-budget|missing-contract|missing-both>`
+  line after the context line. Stderr warns
+  `CONTRACT-MISSING` on every spawn whose context file
+  lacks a section (flags or not) and `CONTEXT-OVER-CAP` when the file exceeds B; exit stays 0, never a
+  block. Entries without the flags are unchanged.
 - **After return** — `outcome --goal G --spawn NN --report _memory/work/goals/G/spawns/NN-report.md --verdict "V" --model-reported "M" [--note …] [--work-chars C]`
   appends `- OUTCOME [#NN]: V · model reported: M · model_check: <match|MISMATCH|unverified> · report: <path> · report_chars: <R> · io_est_tokens: <T> · work_read_chars: <C|n/a> · work_est_tokens: <W|n/a> · running io: <X> · running work: <Y>`
   where `model_check` compares provider **families** (not exact IDs) for the SPAWN
@@ -682,6 +717,8 @@ Four subcommands (`--help` lists every flag):
   that agent once with the model restated; a second `MISMATCH` on the same verdict →
   escalate (do not accept the verdict). Worker spawns (`implementer`, `test-writer`,
   `evidence-collector`, `terminal`): log and continue. `unverified`: logged only.
+  When the spawn has a numeric budget, the outcome ends with `· over_budget: <yes|no|n/a>`
+  (`work_est_tokens` against N; a warning, never a block).
   `io_est_tokens` T = (`context_chars` + `report_chars`) / 4 — orchestrator I/O proxy
   (chars/4), not the subagent's spend — and `work_est_tokens` W comes from the Footprint
   `files_read` line (W = C/4; `n/a` if missing/malformed — flag to the evaluator;
@@ -706,7 +743,9 @@ respawns are new entries with new NNs, never in-place edits.
 With hook telemetry on, the Claude Code and Cursor stop hooks append one metadata line per
 subagent or agent stop to `_memory/work/hooks/events.jsonl` (gitignored), and
 `_kit/hook-log.sh summary` prints the counts and the error and aborted runs (Windows outside
-Git Bash: `_kit\hook-log.cmd`). It is telemetry only: never a gate, never cited in a verdict,
+Git Bash: `_kit\hook-log.cmd`). Claude Code event lines also carry token usage read from the
+event's transcript (no path or text logged), and the summary ends with a usage section by agent
+type. It is telemetry only: never a gate, never cited in a verdict,
 and not a replacement for the orchestration log. On a fresh clone `_kit/` is missing until
 `emit.sh --upgrade` runs, so no events are logged. The Claude Code hook command is guarded
 (`test -f … || true`) and stays silent; the Cursor command is guarded the same way
@@ -894,7 +933,7 @@ flowchart TD
 | Memory gates | `_memory/loop/LEARNINGS.md` ≥ 15 KB → compact; `_memory/loop/ESCALATIONS.md` ≥ 20 KB → archive resolved entries |
 | Shipping | the loop never pushes; at run end, `ship-pr` (Phase 7) drafts and creates the PR/MR on the project's forge, or hand over, with the user approving the draft |
 | Sandbox | run in a worktree/container with minimal credentials; never skip permission prompts (or disable the CLI's own sandbox) outside a container or VM — a worktree only separates the git tree and is not isolation |
-| Iteration timeout / budgets | opt-in (`LOOP_ITER_TIMEOUT`, `LOOP_RUN_BUDGET_TOKENS`, `LOOP_STORY_BUDGET_TOKENS`, `LOOP_RUN_BUDGET_USD`, `LOOP_STORY_BUDGET_USD`, `LOOP_ITER_BUDGET_USD`); run-budget stop exits 1 when eligible work remains; missing usage/cost data fails open |
+| Iteration timeout / budgets | opt-in (`LOOP_ITER_TIMEOUT`, `LOOP_RUN_BUDGET_TOKENS`, `LOOP_STORY_BUDGET_TOKENS`, `LOOP_RUN_BUDGET_USD`, `LOOP_STORY_BUDGET_USD`, `LOOP_ITER_BUDGET_USD`); run-budget stop exits 1 when eligible work remains; missing usage/cost data fails open; the dispatched prompt states active limits; a Claude Code spend-limit stop (`error_max_budget_usd`) is recorded as `capped`, handled like `timeout` and not a quarantine reason (under `LOOP_WORKTREE=1` its branch may still be quarantined, as with `timeout`: `mismatch` when no ITERATION line was written, `abnormal` on a nonzero exit or a dirty worktree); usage/cost from `error_*` result envelopes counts toward budgets |
 | Tamper check | `LOOP_TAMPER_CHECK` = `warn` (default) \| `fail` (worktree only — requires `LOOP_WORKTREE=1`) \| `off`; optional `LOOP_TEST_PATTERNS`; `fail` quarantines with reason `tamper` |
 
 These guards follow the unattended-run rules in Anthropic's [Building effective agent automations](https://claude.dev/blog/building-effective-agent-automations/).
@@ -1014,6 +1053,7 @@ installs have no kit skills tree (no protocol copy on disk).
 │   ├── task-criteria/SKILL.md         # Task evaluation criteria
 │   ├── qa-criteria/SKILL.md           # User-facing QA evaluation criteria
 │   ├── test-ladder/SKILL.md    # Rungs 1–2 mid-cycle, rung 3 at cycle end
+│   ├── dispatch-budget/SKILL.md # Tier scaffold, ## Budget and ## Context contract per spawn
 │   ├── align-docs/SKILL.md            # Phase 6: evaluator-gated doc sync
 │   ├── ship-pr/SKILL.md       # Phase 7: approval-gated PR creation
 │   └── auto-loop/SKILL.md             # One autonomous iteration (if loop enabled)
@@ -1031,6 +1071,7 @@ _memory/loop/attempts/                # Attempt dossiers per story (runtime, git
 _kit/{log-spawn.sh,log-spawn.cmd}  # Single-copy tools: orchestration-log writer + Windows launcher
 _kit/{memory.sh,memory.cmd}  # Single-copy tools: memory store (add / index / search / show / redact / check / rm / capture / backfill / prune)
 _kit/{trace-lint.sh,trace-lint.cmd}  # Single-copy tools: consumer-trace lint + Windows launcher
+_kit/{budget-stats.sh,budget-stats.cmd}  # Single-copy tools: dispatch-budget statistics + Windows launcher
 _kit/{kit-guard.sh,kit-guard.cmd}  # Single-copy tools: kit-file guard (check / hook) + Windows launcher
 _kit/{hook-log.sh,hook-log.cmd}  # Single-copy tools: stop/subagent-stop hook telemetry (hook / summary) + Windows launcher
 _memory/records/ · _memory/quarantine/  # Tracked memory records (immutable, one per file) — see _memory/README.md
@@ -1065,8 +1106,8 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 | `PLAN.md` | Ground truth for the locked Azure multi-user roadmap (Postgres, DB auth, cost ceiling) | Any task touching auth, persistence, or backend direction |
 | `DEPLOYMENT.md` + `infra/main.bicep` + `azure.yaml` | Azure Static Web Apps deployment topology | Any task touching `infra/`, `staticwebapp.config.json`, or `.github/workflows/azure-dev.yml` |
 | `QUICKSTART.md` | Local dev setup and `.env` expectations | Any task changing dev commands, env vars, or `src/config/env.ts` |
-| `.github/copilot-instructions.md` | Standing architecture and React/TS conventions for this repo | Every implement/test package |
-| `.github/instructions/reactjs.instructions.md` | React-specific authoring rules | Any task touching `src/features`, `src/components`, or `src/hooks` |
+| `.agents/instructions/project-conventions.md` | Standing architecture and React/TS conventions for this repo | Every implement/test package |
+| `.agents/instructions/reactjs.md` | React-specific authoring rules | Any task touching `src/features`, `src/components`, or `src/hooks` |
 | `.claude/skills/vercel-react-best-practices/SKILL.md` | React 19 performance and pattern rules | Frontend layer tasks |
 | `.claude/skills/vitest/SKILL.md` | Vitest authoring and mocking conventions | Every test package |
 | `.claude/skills/test-ladder/SKILL.md` | Rung 1–3 test discipline | Every implement/test package |

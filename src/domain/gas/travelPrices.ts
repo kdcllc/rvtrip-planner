@@ -1,5 +1,5 @@
-import { FUEL_PRICE_MAX_RANGE_DAYS } from '../../types/api'
-import type { FuelPricePoint } from '../../types/api'
+import { FUEL_PRICE_MAX_RANGE_DAYS } from '@contract/constants'
+import type { FuelPricePoint } from '@contract/api'
 import { extractUsStateCode } from '../trip/stateCode'
 import type { TripStop } from '../trip/types'
 import { EIA_PRODUCT_BY_FUEL, getEiaAreaForState } from './fuelArea'

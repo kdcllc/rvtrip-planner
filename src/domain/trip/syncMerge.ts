@@ -1,4 +1,4 @@
-import type { VersionedTrip } from '../../types/api'
+import type { VersionedTrip } from '@contract/api'
 import type { Trip, TripsState } from './types'
 
 export type SyncMergeInput = {

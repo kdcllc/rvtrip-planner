@@ -17,3 +17,6 @@ The user is on a token budget. Every agent in this repo:
 - Runs each verification once; skips optional extra checks, alternatives surveys and "nice to have" suggestions.
 - Keeps reports short: verdict or result first, numbered facts, no restating the task, no pasted file contents.
 - Pipes long command output through `tail`/`grep`; never dumps logs or test output in full.
+## Conventions
+Project architecture and React/TS conventions: `.agents/instructions/project-conventions.md`;
+React authoring rules for `*.ts(x)`/`*.js(x)`/CSS files: `.agents/instructions/reactjs.md`.
