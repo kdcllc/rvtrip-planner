@@ -20,8 +20,8 @@ import {
   MAX_WAKE_DELAY_MS,
 } from './plannerTiming'
 
-// Same as `userTripsApi`, but binds each function at call time so that tests which mock only
-// the named tripStorage exports keep working.
+// The signed-in user's trip functions from `tripStorage`, each bound at call time so that tests
+// which mock only the named tripStorage exports keep working.
 const defaultTripsApi: TripsApi = {
   loadTrips: () => loadTrips(),
   saveTrip: (trip, baseVersion) => saveTrip(trip, baseVersion),
@@ -48,7 +48,7 @@ type UseTripsPersistenceOptions = {
   onSessionExpired: () => void | Promise<void>
   onSignOut: () => void | Promise<void>
   /**
-   * Where trips are loaded and saved. Default: `userTripsApi` (the signed-in user's trips).
+   * Where trips are loaded and saved. Default: the signed-in user's trip functions from `tripStorage`.
    * Read once on mount; remount the hook to switch accounts.
    */
   tripsApi?: TripsApi

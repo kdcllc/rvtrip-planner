@@ -161,15 +161,6 @@ export type TripsApi = {
   importTrips: typeof importTrips
 }
 
-/** The signed-in user's trips. */
-export const userTripsApi: TripsApi = {
-  loadTrips,
-  saveTrip,
-  deleteTrip,
-  saveTripSelection,
-  importTrips,
-}
-
 const unsupportedInAdminMode = () => Promise.reject(new Error('Not supported in admin edit mode'))
 
 /** Another user's trips, edited by an admin: load and save only; their selection is left alone. */

@@ -156,8 +156,8 @@ export function parseTripFilePayload(
   }
 }
 
-export const TRIPS_BACKUP_KIND = 'rv-trip-planner-backup'
-export const TRIPS_BACKUP_VERSION = 1
+const TRIPS_BACKUP_KIND = 'rv-trip-planner-backup'
+const TRIPS_BACKUP_VERSION = 1
 
 export type TripsBackupPayload = {
   kind: typeof TRIPS_BACKUP_KIND

@@ -17,7 +17,7 @@ export const formatDateRange = (startDate: string, endDate: string) => {
   })}`
 }
 
-export const formatDate = (date: string) => {
+const formatDate = (date: string) => {
   const normalized = new Date(`${date}T00:00:00`)
   return normalized.toLocaleDateString(undefined, {
     weekday: 'short',

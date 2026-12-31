@@ -6,7 +6,7 @@ import { AuthContext } from './authContext';
 import type { AuthContextType, AuthStatus } from './authContext';
 
 /** Max automatic session re-checks while the database is waking. */
-export const MAX_WAKE_RETRIES = 1;
+const MAX_WAKE_RETRIES = 1;
 // apiClient already retries 503 internally (3 x <=5s); keep this outer layer small so the
 // worst-case "waking" window stays around 30s (15s + 1s + 15s) instead of multiplying.
 const DEFAULT_WAKE_DELAY_MS = 1000;

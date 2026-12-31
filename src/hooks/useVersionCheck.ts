@@ -3,7 +3,7 @@ import { isDevMode } from '../config/env'
 import { APP_VERSION } from '../config/version'
 import { fetchDeployedVersion, isNewVersion } from '../services/version/versionCheck'
 
-export const VERSION_POLL_INTERVAL_MS = 5 * 60 * 1000
+const VERSION_POLL_INTERVAL_MS = 5 * 60 * 1000
 
 export interface UseVersionCheckOptions {
   enabled?: boolean

@@ -1,7 +1,7 @@
 import { LruTtlCache } from '../network/cache'
 import { fetchWithBackoff } from '../network/request'
 
-export type AutocompleteSuggestion = {
+type AutocompleteSuggestion = {
   id: string
   mainText: string
   secondaryText: string
@@ -88,7 +88,7 @@ const parsePhotonSuggestions = (data: unknown): AutocompleteResult => {
   return { suggestions }
 }
 
-export const createOpenSourceAutocompleteProvider = (): AutocompleteProvider => {
+const createOpenSourceAutocompleteProvider = (): AutocompleteProvider => {
   return {
     id: 'open-source-autocomplete',
     fetchSuggestions: async (query: string): Promise<AutocompleteResult> => {

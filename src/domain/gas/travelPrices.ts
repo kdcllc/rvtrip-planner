@@ -12,7 +12,7 @@ export type FuelPriceSeries = {
   points: FuelPricePoint[]
   latest: FuelPricePoint | null
 }
-export type PriceBasis = 'travel-week' | 'latest' | 'fallback'
+type PriceBasis = 'travel-week' | 'latest' | 'fallback'
 export type StopPrice = { price: number; basis: PriceBasis }
 export type BasisSummary = PriceBasis | 'mixed'
 

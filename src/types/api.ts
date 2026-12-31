@@ -2,10 +2,7 @@
 export type {
   AdminAuditAction,
   AdminAuditEntry,
-  AdminInviteCodeSummary,
-  AdminPutTripRequest,
   AdminSystemStatus,
-  AdminUserStatus,
   AdminUserSummary,
   AdminUserTripsResponse,
   DeleteAdminTripRequest,
@@ -16,9 +13,7 @@ export type {
   ListAdminUsersResponse,
 } from '@contract/admin'
 export type {
-  AdminErrorCode,
   AdminInviteRequest,
-  ApiError,
   CreateAdminInvite,
   CreateInviteRequest,
   CreateInviteResponse,
@@ -36,7 +31,6 @@ export type {
   PutTripResponse,
   PutTripSelectionRequest,
   PutTripSelectionResponse,
-  PutVehiclesRequest,
   PutVehiclesResponse,
   TestEmailResponse,
   VersionedTrip,
@@ -44,8 +38,6 @@ export type {
 export type { VehicleGarage, VehicleProfile } from '@contract/vehicle'
 export {
   TEST_EMAIL_COOLDOWN_SECONDS,
-  VEHICLES_BODY_MAX_BYTES,
   VEHICLES_MAX,
-  VEHICLE_ID_MAX_LENGTH,
   VEHICLE_ID_PATTERN,
 } from '@contract/constants'

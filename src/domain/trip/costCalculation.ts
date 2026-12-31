@@ -86,25 +86,6 @@ export const calculateNights = (startDate: string, endDate: string): number => {
 }
 
 /**
- * Update stops with estimated fuel costs
- * Requires distances and gas price to already be available
- */
-export const calculateStopCosts = (
-  stops: TripStop[],
-  mpg: number,
-  gasPricePerGallon: number
-): TripStop[] => {
-  return stops.map((stop) => ({
-    ...stop,
-    estimatedFuelCost: calculateFuelCost(
-      stop.distanceFromPreviousMeters,
-      mpg,
-      gasPricePerGallon
-    ),
-  }))
-}
-
-/**
  * Update stops with estimated fuel costs using a per-stop price
  * (stops without a price get no estimate)
  */
