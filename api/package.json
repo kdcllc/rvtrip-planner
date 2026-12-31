@@ -16,7 +16,7 @@
   "dependencies": {
     "@azure/communication-email": "^1.0.0",
     "@azure/functions": "^4.5.0",
-    "mssql": "^11.0.1",
+    "mssql": "^12.8.9",
     "zod": "4.6.7"
   },
   "devDependencies": {
