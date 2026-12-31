@@ -1,5 +1,5 @@
 /*
- * Theme tokens — "Trailhead" (sand, terracotta, pine).
+ * Theme tokens — "Trailhead" (sand, orange, teal).
  * Every component reads these; dark mode only redefines token values.
  * Alpha variants are literal rgba() on purpose: html2canvas (PDF export)
  * cannot parse color-mix().
@@ -26,6 +26,21 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  --space-8: 64px;
+
+  /* Stacking order */
+  --z-map: 0;
+  --z-sidebar: 10;
+  --z-sheet: 20;
+  --z-appbar: 30;
+  --z-drawer: 50;
+  --z-modal: 1000;
+  --z-toast: 1100;
+
+  /* Layout */
+  --appbar-height: 56px;
+  --sidebar-width: 380px;
+  --sheet-peek-height: 120px;
 
   /* Radii */
   --radius-xs: 4px;
@@ -51,15 +66,23 @@
   --color-border: rgba(74, 58, 38, 0.18);
   --color-border-strong: #8c7d68;
 
-  /* Accent (terracotta) */
-  --color-accent: #b8521f;
-  --color-accent-hover: #9c4317;
-  --color-accent-dark: #8a3a12;
-  --color-accent-soft: rgba(184, 82, 31, 0.13);
-  --color-accent-ring: rgba(184, 82, 31, 0.22);
-  --color-accent-glow: rgba(184, 82, 31, 0.35);
-  --color-on-accent: #ffffff;
-  --color-focus: #8a3a12;
+  /* Semantic palette (orange / teal) */
+  --color-primary: #ea580c;
+  --color-on-primary: #1c0d04;
+  --color-secondary: #0891b2;
+  --color-on-secondary: #04161c;
+  --color-surface-raised: #ffffff;
+  --color-focus-ring: #9a3412;
+
+  /* Accent: brand names used across the app, pointing at the primary */
+  --color-accent: var(--color-primary);
+  --color-accent-hover: #f97316;
+  --color-accent-dark: #9a3412;
+  --color-accent-soft: rgba(234, 88, 12, 0.13);
+  --color-accent-ring: rgba(234, 88, 12, 0.22);
+  --color-accent-glow: rgba(234, 88, 12, 0.35);
+  --color-on-accent: var(--color-on-primary);
+  --color-focus: var(--color-focus-ring);
 
   /* Status */
   --color-info: #1d6354;
@@ -122,14 +145,21 @@
   --color-border: rgba(237, 230, 217, 0.14);
   --color-border-strong: #857a68;
 
-  --color-accent: #e8854f;
-  --color-accent-hover: #f09a69;
-  --color-accent-dark: #f4a878;
-  --color-accent-soft: rgba(232, 133, 79, 0.16);
-  --color-accent-ring: rgba(232, 133, 79, 0.25);
-  --color-accent-glow: rgba(232, 133, 79, 0.3);
-  --color-on-accent: #1b120b;
-  --color-focus: #f4a878;
+  --color-primary: #fb923c;
+  --color-on-primary: #1c0d04;
+  --color-secondary: #22d3ee;
+  --color-on-secondary: #04161c;
+  --color-surface-raised: #312c25;
+  --color-focus-ring: #fdba74;
+
+  --color-accent: var(--color-primary);
+  --color-accent-hover: #fdba74;
+  --color-accent-dark: #fdba74;
+  --color-accent-soft: rgba(251, 146, 60, 0.16);
+  --color-accent-ring: rgba(251, 146, 60, 0.25);
+  --color-accent-glow: rgba(251, 146, 60, 0.3);
+  --color-on-accent: var(--color-on-primary);
+  --color-focus: var(--color-focus-ring);
 
   --color-info: #7fd1bd;
   --color-info-soft: rgba(127, 209, 189, 0.12);

@@ -32,3 +32,116 @@
 .admin-edit-banner .admin-edit-banner-done {
   min-height: 44px;
 }
+
+.hero-intro {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.brand-logo {
+  width: clamp(40px, 4.6vw, 60px);
+  height: clamp(40px, 4.6vw, 60px);
+  flex: 0 0 auto;
+  border-radius: clamp(12px, 1.4vw, 16px);
+  background: var(--color-surface-strong);
+  border: 1px solid var(--color-accent-ring);
+  padding: clamp(6px, 0.9vw, 10px);
+  box-shadow: var(--shadow-md);
+}
+
+.brand-text {
+  display: grid;
+  gap: 4px;
+}
+
+.brand-text h1 {
+  line-height: 1.05;
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-size: var(--text-xs);
+  color: var(--color-accent-dark);
+  margin-bottom: 12px;
+}
+
+.hero-subtitle {
+  font-size: var(--text-lg);
+  color: var(--color-text-muted);
+  max-width: 560px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 18px;
+}
+
+.import-status {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.import-error {
+  font-size: var(--text-sm);
+  color: var(--color-danger-text);
+}
+
+.button-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.button-loading-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent-ring);
+  border-top-color: var(--color-accent-dark);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .hero-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .brand {
+    align-items: flex-start;
+  }
+
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+    padding: 6px;
+  }
+}

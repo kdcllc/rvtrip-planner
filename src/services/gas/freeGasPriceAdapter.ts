@@ -1,4 +1,5 @@
 import type { IGasPriceAdapter, GasPriceLookupResult } from '../../domain/gas/types'
+import { apiGet } from '../auth/apiClient'
 
 /**
  * Free gas price adapter using FuelEconomy.gov national averages
@@ -63,35 +64,19 @@ export class FreeGasPriceAdapter implements IGasPriceAdapter {
   }
 
   /**
-   * Fetch national average gasoline price from FuelEconomy.gov (XML)
+   * Fetch the national average gasoline price through the same-origin proxy
+   * (FuelEconomy.gov blocks browser calls via CORS). Returns 0 on any failure.
    */
   private async fetchNationalAveragePrice(): Promise<number> {
-    const response = await fetch('https://www.fueleconomy.gov/ws/rest/fuelprices', {
-      method: 'GET',
-      headers: {
-        Accept: 'application/xml',
-      },
-    })
-
-    if (!response.ok) {
+    const result = await apiGet<{ regular?: unknown } | undefined>(
+      '/api/fuel-prices/national'
+    )
+    if (result.kind !== 'success') {
       return 0
     }
 
-    const xmlText = await response.text()
-    const parser = new DOMParser()
-    const xml = parser.parseFromString(xmlText, 'application/xml')
-    const parseError = xml.querySelector('parsererror')
-    if (parseError) {
-      return 0
-    }
-
-    const priceText =
-      xml.querySelector('regular')?.textContent?.trim() ||
-      xml.querySelector('gasoline')?.textContent?.trim() ||
-      ''
-
-    const price = Number(priceText)
-    if (Number.isFinite(price) && price > 0) {
+    const price = result.data?.regular
+    if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
       return price
     }
 

@@ -1,0 +1,102 @@
+.bottom-sheet {
+  box-sizing: border-box;
+  min-width: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.bottom-sheet--sidebar {
+  position: static;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bottom-sheet--sheet {
+  --sheet-offset: 0px;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-sheet);
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--appbar-height));
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-md);
+  /* Clamped so a drag cannot pass the full or peek positions. */
+  transform: translateY(
+    clamp(
+      0px,
+      calc(var(--sheet-offset) + var(--sheet-drag, 0px)),
+      calc(100% - var(--sheet-peek-height) - env(safe-area-inset-bottom, 0px))
+    )
+  );
+}
+
+.bottom-sheet--peek {
+  --sheet-offset: calc(100% - var(--sheet-peek-height) - env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-sheet--half {
+  --sheet-offset: calc(100% - 50dvh);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-sheet--sheet {
+    transition: transform 220ms ease-out;
+  }
+}
+
+.bottom-sheet--sheet.bottom-sheet--dragging {
+  transition: none;
+}
+
+.bottom-sheet__handle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.bottom-sheet__grip {
+  width: var(--space-7);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.bottom-sheet--sheet .bottom-sheet__peek {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bottom-sheet--sheet .bottom-sheet__body {
+  flex: 1 1 30%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* At half, the lower part of the sheet is off screen; keep the scroll area above it. */
+.bottom-sheet--half .bottom-sheet__body {
+  margin-bottom: calc(50dvh - var(--appbar-height));
+}
+
+.bottom-sheet--peek:not(.bottom-sheet--dragging) .bottom-sheet__body {
+  visibility: hidden;
+}

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import './TripMap.css'
 import polyline from '@mapbox/polyline'
 import type { TripStop } from '../../domain/trip/types'
 import type { MapBounds } from '../../services/campsiteSearch'
@@ -14,8 +15,10 @@ import {
   formatDurationForLabel,
 } from '../../services/maps/mapUtils'
 import { buildStopPopupContent } from './stopPopupContent'
+import { mapSummary } from './mapSummary'
+import type { TripMapLayoutProps } from '../trip/layoutTypes'
 
-type TripMapProps = {
+type TripMapProps = TripMapLayoutProps & {
   stops: TripStop[]
   onBoundsChange?: (bounds: MapBounds) => void
   onStopHover?: (stopId: string | null) => void
@@ -25,6 +28,18 @@ type TripMapProps = {
 }
 
 const DEFAULT_CENTER: [number, number] = [-115.1398, 36.1699]
+const DEFAULT_FIT_PADDING = 60
+// MapLibre paint values cannot read CSS variables; this mirrors --color-secondary.
+const FALLBACK_ROUTE_COLOR = '#0891b2'
+
+// Shifts a camera target to the centre of the unpadded area. An offset, unlike
+// easeTo's padding option, does not stick to the map and stack with fitBounds.
+const paddingOffset = (
+  padding: NonNullable<TripMapLayoutProps['padding']>
+): [number, number] => [
+  (padding.left - padding.right) / 2,
+  (padding.top - padding.bottom) / 2,
+]
 
 export const TripMap = ({
   stops,
@@ -33,7 +48,10 @@ export const TripMap = ({
   onStopDoubleClick,
   highlightStopId = null,
   focusRequest = null,
+  padding,
 }: TripMapProps) => {
+  const summaryId = useId()
+  const paddingRef = useRef(padding)
   const [routesEnabled, setRoutesEnabled] = useRoutesEnabled()
   const mapRef = useRef<maplibregl.Map | null>(null)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
@@ -59,6 +77,8 @@ export const TripMap = ({
       return
     }
 
+    let resizeObserver: ResizeObserver | undefined
+
     try {
       const map = new maplibregl.Map({
         container: mapContainerRef.current,
@@ -78,12 +98,19 @@ export const TripMap = ({
       })
 
       mapRef.current = map
+
+      // The sidebar or sheet can change the container size without a window resize.
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => map.resize())
+        resizeObserver.observe(mapContainerRef.current)
+      }
     } catch (error) {
       console.error('Error creating MapLibre map:', error)
       setMapError('Map failed to initialize.')
     }
 
     return () => {
+      resizeObserver?.disconnect()
       if (popupCloseTimeoutRef.current !== null) {
         window.clearTimeout(popupCloseTimeoutRef.current)
       }
@@ -101,6 +128,11 @@ export const TripMap = ({
   useEffect(() => {
     stopsRef.current = stops
   }, [stops])
+
+  // A ref, so a new padding object does not rebuild markers and routes.
+  useEffect(() => {
+    paddingRef.current = padding
+  }, [padding])
 
   useEffect(() => {
     if (!mapReady || !mapRef.current) {
@@ -330,7 +362,10 @@ export const TripMap = ({
                 'line-cap': 'round',
               },
               paint: {
-                'line-color': '#b8521f',
+                'line-color':
+                  getComputedStyle(map.getContainer())
+                    .getPropertyValue('--color-secondary')
+                    .trim() || FALLBACK_ROUTE_COLOR,
                 'line-width': 3,
                 'line-opacity': 0.8,
               },
@@ -371,11 +406,16 @@ export const TripMap = ({
     if (validStops.length === 1) {
       const stop = validStops[0]
       if (stop.location) {
-        map.setCenter([stop.location.lng, stop.location.lat])
-        map.setZoom(8)
+        const center: [number, number] = [stop.location.lng, stop.location.lat]
+        if (paddingRef.current) {
+          map.easeTo({ center, zoom: 8, offset: paddingOffset(paddingRef.current), duration: 0 })
+        } else {
+          map.setCenter(center)
+          map.setZoom(8)
+        }
       }
     } else if (validStops.length > 1) {
-      map.fitBounds(bounds, { padding: 60, duration: 0 })
+      map.fitBounds(bounds, { padding: paddingRef.current ?? DEFAULT_FIT_PADDING, duration: 0 })
     }
 
     return () => {
@@ -413,7 +453,20 @@ export const TripMap = ({
     }
 
     const map = mapRef.current
-    if (map.getBounds().contains([location.lng, location.lat])) {
+    const inset = paddingRef.current
+    if (inset) {
+      // Visible means inside the area that no overlay covers.
+      const { x, y } = map.project([location.lng, location.lat])
+      const { clientWidth, clientHeight } = map.getContainer()
+      if (
+        x >= inset.left &&
+        x <= clientWidth - inset.right &&
+        y >= inset.top &&
+        y <= clientHeight - inset.bottom
+      ) {
+        return
+      }
+    } else if (map.getBounds().contains([location.lng, location.lat])) {
       return
     }
 
@@ -422,6 +475,7 @@ export const TripMap = ({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     map.easeTo({
       center: [location.lng, location.lat],
+      offset: inset ? paddingOffset(inset) : [0, 0],
       duration: reduceMotion ? 0 : 600,
     })
   }, [mapReady, focusRequest])
@@ -479,14 +533,15 @@ export const TripMap = ({
   }
 
   return (
-    <div className="map-wrap">
-      <div className="panel-header">
-        <div>
-          <h2>Route map</h2>
-          <p>Stop markers and the overall route.</p>
-        </div>
-        <span className="chip">MapLibre + OSM</span>
-      </div>
+    <div
+      className="map-wrap"
+      role="region"
+      aria-label="Trip map"
+      aria-describedby={summaryId}
+    >
+      <p id={summaryId} className="map-summary">
+        {mapSummary(stops)}
+      </p>
       {!routesEnabled && (
         <div style={{ padding: '16px', background: 'var(--color-surface-strong)', borderRadius: '8px', margin: '0 16px 16px' }}>
           <p style={{ margin: '0 0 12px', fontSize: '0.9em', color: 'var(--color-text-muted)' }}>
@@ -497,7 +552,7 @@ export const TripMap = ({
             style={{
               padding: '10px 20px',
               background: 'var(--color-accent)',
-              color: 'white',
+              color: 'var(--color-on-primary)',
               border: 'none',
               borderRadius: '6px',
               cursor: 'pointer',

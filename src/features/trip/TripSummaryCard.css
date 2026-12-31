@@ -1,0 +1,92 @@
+.trip-summary {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  box-sizing: border-box;
+}
+
+.trip-summary-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.trip-summary-chip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-strong);
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.trip-summary-chip svg {
+  color: var(--color-accent-dark);
+}
+
+.trip-summary-chip strong {
+  font-size: var(--text-sm);
+}
+
+.trip-summary-chip span {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.trip-summary-vehicle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.trip-summary-vehicle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trip-summary-vehicle-controls select,
+.trip-summary-vehicle-controls button,
+.trip-summary-disclosure {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
+
+.trip-summary-disclosure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trip-summary-details {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.trip-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: 600;
+}

@@ -1,0 +1,127 @@
+.map-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Visually hidden text alternative for the map. */
+.map-summary {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.map-canvas {
+  position: relative;
+  isolation: isolate;
+  /* 320px when the parent has no set height; otherwise fills or shrinks to it. */
+  flex: 1 1 320px;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-overlay);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.map-pin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-map-pin);
+  color: var(--color-on-map-pin);
+  display: grid;
+  place-items: center;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  border: 2px solid var(--color-on-map-pin);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.15s ease-out;
+  transform-origin: center center;
+}
+
+.map-pin:hover {
+  transform: scale(1.2);
+  z-index: 999;
+}
+
+[data-stop-highlight='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  outline: 3px solid var(--color-accent-dark);
+  outline-offset: 3px;
+  z-index: 998;
+}
+
+.route-label {
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-on-map-pin);
+  color: var(--color-map-pin);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  border: 2px solid var(--color-map-pin);
+  box-shadow: var(--shadow-md);
+}
+
+.maplibregl-popup-content {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+/* stopPopupContent sets light-theme colours inline, hence !important. */
+.maplibregl-popup-content [style*='color'] {
+  color: var(--color-text-muted) !important;
+}
+
+.maplibregl-popup-content [data-stop-nav-id] {
+  color: var(--color-accent-dark) !important;
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--color-surface-raised);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--color-surface-raised);
+}
+
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--color-surface-raised);
+}
+
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--color-surface-raised);
+}
+
+@media (max-width: 900px) {
+  .map-canvas {
+    flex-basis: 240px;
+  }
+}
+
+@media (max-width: 600px) {
+  .map-wrap {
+    gap: 12px;
+  }
+}

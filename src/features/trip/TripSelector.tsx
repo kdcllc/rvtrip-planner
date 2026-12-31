@@ -1,3 +1,4 @@
+import './TripSelector.css'
 import { useState, useRef, useEffect } from 'react'
 import type { TripsState } from '../../domain/trip/types'
 import { getTripsSortedByRecent } from '../../services/storage/tripStorage'

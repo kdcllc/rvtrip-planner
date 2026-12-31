@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { useTripFuelPricing } from '../features/trip/useTripFuelPricing'
 import { useTripTotals } from '../features/trip/useTripTotals'
@@ -42,6 +42,8 @@ type PlannerProps = {
     onExit: () => void
     /** The open trip was deleted by its owner. */
     onTripDeleted?: () => void
+    /** The stored copy of the open trip cannot be read. Called once. */
+    onTripUnreadable?: () => void
   }
 }
 
@@ -72,6 +74,7 @@ export function Planner({
     importIntoAccount,
     notifySessionExpired,
     focusedTripDeletedRemotely,
+    focusedTripUnreadable,
     flush,
     hasUnsaved,
   } = persistence
@@ -87,6 +90,12 @@ export function Planner({
       active = false
     }
   }, [focusedTripDeletedRemotely, hasUnsaved, flush, adminEdit])
+  const unreadableReportedRef = useRef(false)
+  useEffect(() => {
+    if (!focusedTripUnreadable || unreadableReportedRef.current) return
+    unreadableReportedRef.current = true
+    adminEdit?.onTripUnreadable?.()
+  }, [focusedTripUnreadable, adminEdit])
   const currentTrip = getCurrentTrip(tripsState)
   const currentStops = useMemo(() => currentTrip?.stops ?? [], [currentTrip])
   const {

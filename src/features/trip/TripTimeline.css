@@ -52,7 +52,7 @@
   outline-offset: 2px;
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 768px) {
   .timeline-details-button {
     min-height: 44px;
   }

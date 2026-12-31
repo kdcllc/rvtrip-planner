@@ -357,3 +357,85 @@ describe('TripForm stop drawer: note limit and focus', () => {
     expect(opener).toHaveFocus()
   })
 })
+
+describe('TripForm itinerary: drawer portal, row click and auto focus', () => {
+  const props = () => ({
+    stops: [SAVED_STOP],
+    onAddStop: vi.fn(),
+    onRemoveStop: vi.fn(),
+    onUpdateStop: vi.fn(),
+    onReorderStop: vi.fn(),
+    selectedStopIds: new Set<string>(),
+    onToggleStopSelection: vi.fn(),
+    onSelectAllStops: vi.fn(),
+    onClearStopSelection: vi.fn(),
+  })
+
+  it('renders the drawer in place when no overlayContainer is given', async () => {
+    const user = setup()
+    const { container } = render(<TripForm {...props()} />)
+    await openDrawer(user)
+    expect(container.contains(screen.getByRole('dialog'))).toBe(true)
+  })
+
+  it('portals the drawer into overlayContainer when one is given', async () => {
+    const user = setup()
+    const overlay = document.body.appendChild(document.createElement('div'))
+    const { container, unmount } = render(
+      <TripForm {...props()} overlayContainer={overlay} />,
+    )
+    await openDrawer(user)
+    const dialog = screen.getByRole('dialog')
+    expect(container.contains(dialog)).toBe(false)
+    expect(dialog.parentElement).toBe(overlay)
+    unmount()
+    overlay.remove()
+  })
+
+  it('opens the stop on a row click, reports it and returns focus to Edit', async () => {
+    const user = setup()
+    const onCurrentStopChange = vi.fn()
+    const onSelectStop = vi.fn()
+    render(
+      <TripForm
+        {...props()}
+        onCurrentStopChange={onCurrentStopChange}
+        onSelectStop={onSelectStop}
+      />,
+    )
+    await user.click(screen.getByRole('heading', { name: 'Moab' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Edit: Moab')
+    expect(onCurrentStopChange).toHaveBeenCalledWith('stop-1')
+    expect(onSelectStop).toHaveBeenCalledWith('stop-1')
+
+    await user.click(button('Close drawer'))
+    expect(button('Edit stop')).toHaveFocus()
+  })
+
+  it('scrolls the auto-focus stop into view when the key changes', async () => {
+    const original = Element.prototype.scrollIntoView
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    try {
+      const { rerender } = render(
+        <TripForm {...props()} autoFocusStopId="stop-1" autoFocusKey="k1" />,
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50)
+      })
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' })
+      expect(scrollIntoView.mock.contexts[0]).toBe(
+        document.querySelector('.stop-item[data-stop-id="stop-1"]'),
+      )
+
+      rerender(<TripForm {...props()} autoFocusStopId="stop-1" autoFocusKey="k2" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50)
+      })
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+})

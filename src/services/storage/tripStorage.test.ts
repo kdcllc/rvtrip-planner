@@ -303,3 +303,28 @@ describe('createAdminTripsApi', () => {
     expect(del).not.toHaveBeenCalled()
   })
 })
+
+describe('unreadable trip ids', () => {
+  const load = (unreadableTrips: unknown) => {
+    get.mockResolvedValue(ok({ trips: [], currentTripId: null, unreadableTrips }))
+    return createAdminTripsApi('u1').loadTrips()
+  }
+
+  it.each([
+    ['present', [{ id: 'x', name: null }, { id: 'y', name: 'Y' }], ['x', 'y']],
+    ['empty', [], []],
+    ['holding bad entries', [null, {}, { id: 3 }, 'z', { id: 'x' }], ['x']],
+  ])('passes them through when the field is %s', async (_label, unreadableTrips, expected) => {
+    expect(await load(unreadableTrips)).toHaveProperty('unreadableTripIds', expected)
+  })
+
+  it.each([
+    ['absent', undefined],
+    ['not an array', 'x'],
+    ['null', null],
+  ])('leaves them out when the field is %s', async (_label, unreadableTrips) => {
+    const result = await load(unreadableTrips)
+    expect(result.kind).toBe('loaded')
+    expect(result).not.toHaveProperty('unreadableTripIds')
+  })
+})
