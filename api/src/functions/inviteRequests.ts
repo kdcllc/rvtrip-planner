@@ -35,6 +35,7 @@ function hashIp(ip: string): string {
 type Notification = Parameters<typeof sendInviteRequestNotification>[1]
 
 // Never rejects: failures are logged, since nothing awaits this.
+// Fire-and-forget: a notification still in flight is lost if the instance is recycled; the request row is kept.
 async function notifyAdmins(request: Notification): Promise<void> {
   try {
     await Promise.all(

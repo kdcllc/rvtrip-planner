@@ -81,14 +81,24 @@ describe('admin invite code routes', () => {
     expect((await revoke('old')).jsonBody).toMatchObject({ code: 'INVITE_ALREADY_USED' })
     expect(h.repo.revokeInviteCode).not.toHaveBeenCalled()
     expect((await revoke('live')).status).toBe(200)
-    expect(h.repo.insertAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'revoke_invite' }))
+    expect(h.repo.revokeInviteCode).toHaveBeenCalledWith('live', expect.objectContaining({ action: 'revoke_invite' }))
+    expect(h.repo.insertAudit).not.toHaveBeenCalled()
   })
 
-  it('requires CSRF and does not revoke unaudited', async () => {
+  it.each([
+    ['already_used', 409],
+    ['not_found', 404],
+  ])('writes no audit row of its own when the revoke loses a race (%s)', async (outcome, status) => {
+    h.repo.revokeInviteCode.mockResolvedValue(outcome)
+    expect((await revoke('live')).status).toBe(status)
+    expect(h.repo.insertAudit).not.toHaveBeenCalled()
+  })
+
+  it('requires CSRF and fails when the audited revoke fails', async () => {
     expect((await adminRevokeInviteCode(mkReq({ id: 'live', csrf: false }))).status).toBe(403)
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    h.repo.insertAudit.mockRejectedValue(new Error('x'))
+    h.repo.revokeInviteCode.mockRejectedValue(new Error('x'))
     expect((await revoke('live')).status).toBe(500)
-    expect(h.repo.revokeInviteCode).not.toHaveBeenCalled()
+    expect(h.repo.insertAudit).not.toHaveBeenCalled()
   })
 })

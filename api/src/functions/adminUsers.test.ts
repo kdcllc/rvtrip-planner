@@ -88,7 +88,9 @@ describe('admin users routes', () => {
     expect((await adminDisableUser(mkReq({ id: PAT }))).status).toBe(200)
     expect((await del({ confirmEmail: 'pat@x.y' })).status).toBe(200)
     expect(h.revokeSessions.mock.calls).toEqual([[PAT], [PAT]])
-    expect(h.repo.insertAudit.mock.calls.map(([e]) => e.action)).toEqual(['disable_user', 'delete_user'])
+    expect(h.repo.setDisabled.mock.calls[0][2]).toMatchObject({ action: 'disable_user', targetUserId: PAT })
+    expect(h.repo.softDeleteUser.mock.calls[0][1]).toMatchObject({ action: 'delete_user', targetUserId: PAT })
+    expect(h.repo.insertAudit).not.toHaveBeenCalled()
   })
 
   it('rejects a bad body and a wrong confirmation', async () => {
@@ -98,12 +100,22 @@ describe('admin users routes', () => {
     expect(h.revokeSessions).not.toHaveBeenCalled()
   })
 
-  it('fails a mutation with 500 when the audit insert fails', async () => {
+  it('fails with 500, writing no audit row, when the change throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    h.repo.insertAudit.mockRejectedValue(new Error('x'))
+    h.repo.setDisabled.mockRejectedValue(new Error('x'))
     expect((await adminDisableUser(mkReq({ id: PAT }))).status).toBe(500)
-    expect(h.repo.setDisabled).not.toHaveBeenCalled()
+    expect(h.repo.insertAudit).not.toHaveBeenCalled()
     expect(h.revokeSessions).not.toHaveBeenCalled()
+  })
+
+  it('a delete retried after failed session revocation succeeds and revokes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.revokeSessions.mockRejectedValueOnce(new Error('x'))
+    expect((await del({ confirmEmail: 'pat@x.y' })).status).toBe(500)
+    h.repo.getUser.mockResolvedValue({ ...pat, status: 'deleted', deletedAt: new Date().toISOString() })
+    expect((await del({ confirmEmail: 'pat@x.y' })).status).toBe(200)
+    expect(h.revokeSessions).toHaveBeenCalledTimes(2)
+    expect(h.repo.softDeleteUser).toHaveBeenCalledTimes(1)
   })
 
   it('maps a paused database to 503', async () => {

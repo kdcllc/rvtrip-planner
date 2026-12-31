@@ -39,7 +39,10 @@ async function sendTest(req: HttpRequest): Promise<HttpResponseInit> {
     const denied = csrfGuard(req)
     if (denied) return denied
     const admin = await requireAdmin(req)
-    if (!isApiUser(admin)) return 'status' in admin ? admin : error(401, 'Unauthorized')
+    if (!isApiUser(admin)) {
+      const isResponse = typeof admin === 'object' && admin !== null && 'status' in admin
+      return isResponse ? admin : error(401, 'Unauthorized')
+    }
 
     key = admin.email.toLowerCase()
     const now = clock()

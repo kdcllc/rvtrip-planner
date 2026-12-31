@@ -28,6 +28,11 @@ export const AdminPutTripRequestSchema = PutTripRequestSchema
 export type AdminUserTripsResponse = GetTripsResponse & {
   owner: { id: string; email: string }
   deletedTrips: { id: string; name: string; deletedAt: string }[]
+  /**
+   * Stored trips that cannot be parsed. To delete one, `confirmName` must equal the stored name
+   * when it is non-null, else the trip id.
+   */
+  unreadableTrips?: { id: string; name: string | null }[]
 }
 
 export const AdminInviteCodeSummarySchema = z.object({
@@ -76,10 +81,17 @@ export const ListAdminAuditResponseSchema = z.object({
   nextBefore: z.string().nullable(),
 })
 
+/** An opaque `createdAt|id` paging cursor; a bare ISO datetime is accepted too. */
+const isAuditCursor = (value: string) => {
+  const [createdAt, id, ...rest] = value.split('|')
+  const at = z.iso.datetime({ offset: true }).safeParse(createdAt)
+  return rest.length === 0 && at.success && (id === undefined || /^\d{1,18}$/.test(id))
+}
+
 /** Query string of the audit list; `limit` arrives as text. */
 export const ListAdminAuditQuerySchema = z.object({
   userId: z.guid().optional(),
-  before: z.iso.datetime({ offset: true }).optional(),
+  before: z.string().refine(isAuditCursor, 'Invalid cursor').optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 

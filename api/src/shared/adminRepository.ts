@@ -1,6 +1,7 @@
 // SQL behind the admin console (the AdminRepository port). Every statement is a constant string;
 // values travel only as parameters.
-import type { AdminRepository, AdminUserRecord } from '../core/admin'
+import type { AdminUserRecord, NewAdminAuditEntry } from '../core/admin'
+import type { AuditedAdminRepository } from '../core/adminUsers'
 import type { AdminAuditEntry, AdminInviteCodeSummary } from '../contract/admin'
 import { query, sql } from './db'
 import { INVITE_CODE_TTL_DAYS } from './inviteCodes'
@@ -37,9 +38,40 @@ const INVITES_SQL = `SELECT LEFT(c.code_hash, 16) AS id, r.email AS email,
   LEFT JOIN dbo.users u ON u.id = c.used_by_user_id
   ORDER BY c.expires_at DESC`
 
-const REVOKE_SQL = `UPDATE dbo.invite_codes SET revoked = 1
-  WHERE LEFT(code_hash, 16) = @handle AND used_at IS NULL AND revoked = 0 AND expires_at > SYSUTCDATETIME();
-IF @@ROWCOUNT > 0 SELECT 'revoked' AS outcome;
+const INSERT_AUDIT_SQL = `INSERT INTO dbo.admin_audit (admin_user_id, admin_email, target_user_id, trip_id, action, detail)
+  VALUES (@adminUserId, @adminEmail, @targetUserId, @tripId, @action, @detail)`
+
+// One transaction: the audit row (and any follow-up) happens only when the update changed a row,
+// and a failed insert rolls the update back. @action is NULL when no audit row is wanted.
+const audited = (update: string, onChange = '') => `SET XACT_ABORT ON;
+BEGIN TRAN;
+${update};
+DECLARE @changed int = @@ROWCOUNT;
+IF @changed > 0
+BEGIN
+${onChange}
+IF @action IS NOT NULL ${INSERT_AUDIT_SQL};
+END
+COMMIT;`
+
+// A user already in the requested state is found (1) but not changed, so writes no audit row.
+const DISABLE_SQL = `${audited(`UPDATE dbo.users SET disabled_at = CASE WHEN @disabled = 1 THEN SYSUTCDATETIME() END
+  WHERE id = @id AND ((@disabled = 1 AND disabled_at IS NULL) OR (@disabled = 0 AND disabled_at IS NOT NULL))`)}
+SELECT COUNT(*) AS changed FROM dbo.users WHERE id = @id;`
+
+const DELETE_SQL = `${audited('UPDATE dbo.users SET deleted_at = SYSUTCDATETIME() WHERE id = @id AND deleted_at IS NULL')}
+SELECT @changed AS changed;`
+
+// Sessions from before the delete must not come back to life with the account.
+const RESTORE_SQL = `${audited(
+  'UPDATE dbo.users SET deleted_at = NULL WHERE id = @id AND deleted_at IS NOT NULL',
+  'DELETE FROM dbo.sessions WHERE user_id = @id;',
+)}
+SELECT @changed AS changed;`
+
+const REVOKE_SQL = `${audited(`UPDATE dbo.invite_codes SET revoked = 1
+  WHERE LEFT(code_hash, 16) = @handle AND used_at IS NULL AND revoked = 0 AND expires_at > SYSUTCDATETIME()`)}
+IF @changed > 0 SELECT 'revoked' AS outcome;
 ELSE IF EXISTS (SELECT 1 FROM dbo.invite_codes WHERE LEFT(code_hash, 16) = @handle) SELECT 'already_used' AS outcome;
 ELSE SELECT 'not_found' AS outcome;`
 
@@ -48,7 +80,8 @@ const AUDIT_SQL = `SELECT TOP (@take) a.id, a.admin_email, a.target_user_id, u.e
   a.action, a.detail, CONVERT(varchar(33), SWITCHOFFSET(a.created_at, '+00:00'), 127) AS created_at
   FROM dbo.admin_audit a LEFT JOIN dbo.users u ON u.id = a.target_user_id
   WHERE (@userId IS NULL OR a.target_user_id = @userId)
-    AND (@before IS NULL OR a.created_at < CAST(@before AS datetimeoffset))
+    AND (@before IS NULL OR a.created_at < CAST(@before AS datetimeoffset)
+      OR (a.created_at = CAST(@before AS datetimeoffset) AND a.id < @beforeId))
   ORDER BY a.created_at DESC, a.id DESC`
 
 const FUEL_SQL = `SELECT area, product, CONVERT(varchar(10), week, 23) AS latest_week, fetched_at
@@ -124,9 +157,18 @@ const toInvite = (r: InviteRow): AdminInviteCodeSummary => ({
 
 const idParam = (id: string | null) => ({ type: sql.UniqueIdentifier, value: id })
 
+const auditParams = (entry: NewAdminAuditEntry | undefined) => ({
+  adminUserId: idParam(entry?.adminUserId ?? null),
+  adminEmail: { type: sql.NVarChar(320), value: entry?.adminEmail ?? null },
+  targetUserId: idParam(entry?.targetUserId ?? null),
+  tripId: { type: sql.NVarChar(128), value: entry?.tripId ?? null },
+  action: { type: sql.NVarChar(40), value: entry?.action ?? null },
+  detail: { type: sql.NVarChar(400), value: entry?.detail ?? null },
+})
+
 async function changed(text: string, params: Parameters<typeof query>[1]): Promise<boolean> {
-  const result = await query(text, params)
-  return result.rowsAffected[0] > 0
+  const result = await query<{ changed: number }>(text, params)
+  return (result.recordset[0]?.changed ?? 0) > 0
 }
 
 /** Rejects when the database cannot answer. */
@@ -135,7 +177,7 @@ export async function pingDatabase(): Promise<void> {
 }
 
 /** `purgeActor` is the admin recorded for a purge. */
-export function createAdminRepository(purgeActor?: ApiUser): AdminRepository {
+export function createAdminRepository(purgeActor?: ApiUser): AuditedAdminRepository {
   return {
     async listUsers() {
       const result = await query<UserRow>(USERS_SQL, { id: idParam(null) })
@@ -145,18 +187,10 @@ export function createAdminRepository(purgeActor?: ApiUser): AdminRepository {
       const result = await query<UserRow>(USERS_SQL, { id: idParam(id) })
       return result.recordset[0] ? toUser(result.recordset[0]) : null
     },
-    setDisabled: (id, disabled) =>
-      changed(
-        `UPDATE dbo.users SET disabled_at = CASE WHEN @disabled = 1 THEN COALESCE(disabled_at, SYSUTCDATETIME()) END
-          WHERE id = @id`,
-        { id: idParam(id), disabled: { type: sql.Bit, value: disabled } },
-      ),
-    softDeleteUser: (id) =>
-      changed('UPDATE dbo.users SET deleted_at = SYSUTCDATETIME() WHERE id = @id AND deleted_at IS NULL', {
-        id: idParam(id),
-      }),
-    restoreUser: (id) =>
-      changed('UPDATE dbo.users SET deleted_at = NULL WHERE id = @id AND deleted_at IS NOT NULL', { id: idParam(id) }),
+    setDisabled: (id, disabled, audit) =>
+      changed(DISABLE_SQL, { id: idParam(id), disabled: { type: sql.Bit, value: disabled }, ...auditParams(audit) }),
+    softDeleteUser: (id, audit) => changed(DELETE_SQL, { id: idParam(id), ...auditParams(audit) }),
+    restoreUser: (id, audit) => changed(RESTORE_SQL, { id: idParam(id), ...auditParams(audit) }),
     async purgeDeletedBefore(cutoff) {
       const result = await query<{ users: number; trips: number }>(PURGE_SQL, {
         cutoff: { type: sql.DateTimeOffset, value: cutoff },
@@ -169,31 +203,24 @@ export function createAdminRepository(purgeActor?: ApiUser): AdminRepository {
       const result = await query<InviteRow>(INVITES_SQL, { ttlDays: { type: sql.Int, value: INVITE_CODE_TTL_DAYS } })
       return result.recordset.map(toInvite)
     },
-    async revokeInviteCode(handle) {
+    async revokeInviteCode(handle, audit) {
       const result = await query<{ outcome: 'revoked' | 'not_found' | 'already_used' }>(REVOKE_SQL, {
         handle: { type: sql.NVarChar(16), value: handle },
+        ...auditParams(audit),
       })
       return result.recordset[0]?.outcome ?? 'not_found'
     },
     async insertAudit(entry) {
-      await query(
-        `INSERT INTO dbo.admin_audit (admin_user_id, admin_email, target_user_id, trip_id, action, detail)
-          VALUES (@adminUserId, @adminEmail, @targetUserId, @tripId, @action, @detail)`,
-        {
-          adminUserId: idParam(entry.adminUserId),
-          adminEmail: { type: sql.NVarChar(320), value: entry.adminEmail },
-          targetUserId: idParam(entry.targetUserId),
-          tripId: { type: sql.NVarChar(128), value: entry.tripId },
-          action: { type: sql.NVarChar(40), value: entry.action },
-          detail: { type: sql.NVarChar(400), value: entry.detail },
-        },
-      )
+      await query(INSERT_AUDIT_SQL, auditParams(entry))
     },
     async listAudit({ userId, before, limit }) {
+      // The cursor is `createdAt|id`; a bare datetime (no id) is still accepted.
+      const [beforeAt, beforeId] = before?.split('|') ?? []
       const result = await query<AuditRow>(AUDIT_SQL, {
         take: { type: sql.Int, value: limit + 1 },
         userId: idParam(userId ?? null),
-        before: { type: sql.NVarChar(40), value: before ?? null },
+        before: { type: sql.NVarChar(40), value: beforeAt ?? null },
+        beforeId: { type: sql.BigInt, value: beforeId ?? null },
       })
       const entries = result.recordset.slice(0, limit).map((r) => ({
         id: String(r.id),
@@ -206,7 +233,8 @@ export function createAdminRepository(purgeActor?: ApiUser): AdminRepository {
         createdAt: r.created_at,
       }))
       const more = result.recordset.length > limit
-      return { entries, nextBefore: more ? entries[entries.length - 1].createdAt : null }
+      const last = entries[entries.length - 1]
+      return { entries, nextBefore: more ? `${last.createdAt}|${last.id}` : null }
     },
     async fuelSeriesFreshness() {
       const result = await query<FuelRow>(FUEL_SQL)

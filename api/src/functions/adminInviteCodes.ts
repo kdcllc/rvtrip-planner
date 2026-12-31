@@ -4,6 +4,7 @@
 import { app } from '@azure/functions'
 import type { HttpRequest, HttpResponseInit } from '@azure/functions'
 import type { ListAdminInviteCodesResponse } from '../contract/admin'
+import { auditEntry } from '../core/adminUsers'
 import { requireAdmin } from '../shared/admin'
 import { recordAdminAudit } from '../shared/adminAudit'
 import { createAdminRepository } from '../shared/adminRepository'
@@ -36,8 +37,9 @@ export async function adminRevokeInviteCode(req: HttpRequest): Promise<HttpRespo
     const code = (await repo.listInviteCodes()).find((c) => c.id === handle)
     if (!code) return notFound()
     if (code.status !== 'pending') return alreadyUsed()
-    await recordAdminAudit(repo, admin, 'revoke_invite', { detail: `invite=${handle}` })
-    const outcome = await repo.revokeInviteCode(handle)
+    // The repository writes the audit row in the same transaction, only if the code is revoked.
+    const audit = auditEntry(admin, 'revoke_invite', { detail: `invite=${handle}` })
+    const outcome = await repo.revokeInviteCode(handle, audit)
     if (outcome === 'not_found') return notFound()
     if (outcome === 'already_used') return alreadyUsed()
     return json({ ok: true })

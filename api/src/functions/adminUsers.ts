@@ -27,8 +27,9 @@ function depsFor(admin: ApiUser): AdminUsersDeps {
   return {
     repo,
     callerId: admin.id,
+    callerEmail: admin.email,
     isProtectedEmail: isAdminEmail,
-    audit: (action, target) => recordAdminAudit(repo, admin, action, target),
+    audit: (action) => recordAdminAudit(repo, admin, action),
   }
 }
 

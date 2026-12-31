@@ -68,6 +68,12 @@ describe('guards', () => {
 })
 
 describe('isApiUser', () => {
+  it.each([null, undefined, 'user', 7])('a %s from requireAdmin is 401, not a crash', async (value) => {
+    h.requireAdmin.mockResolvedValue(value)
+    expect((await handler(mkReq())).status).toBe(401)
+    expect(h.sendTestEmail).not.toHaveBeenCalled()
+  })
+
   it('accepts a complete user and rejects malformed ones', () => {
     expect(isApiUser(ADMIN)).toBe(true)
     for (const bad of [null, 'a', {}, { ...ADMIN, id: 1 }, { ...ADMIN, email: undefined }, { ...ADMIN, isAdmin: 'yes' }]) {

@@ -32,12 +32,14 @@ const audit = vi.fn()
 const deps = {
   repo,
   callerId: ME,
+  callerEmail: 'me@x.y',
   isProtectedEmail: (e: string) => e === 'boss@x.y',
   audit,
   now: () => NOW,
 } as unknown as AdminUsersDeps
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
 const changes = () => [repo.setDisabled, repo.softDeleteUser, repo.restoreUser]
+const row = (action: string) => expect.objectContaining({ action, targetUserId: PAT, adminUserId: ME })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -56,7 +58,7 @@ describe('guardrails', () => {
     expect(await softDeleteUser(deps, PAT, 'other@x.y')).toMatchObject({ status: 400, code: 'CONFIRMATION_MISMATCH' })
     expect(repo.softDeleteUser).not.toHaveBeenCalled()
     expect(await softDeleteUser(deps, PAT, '  PAT@X.Y ')).toMatchObject({ ok: true })
-    expect(audit).toHaveBeenCalledWith('delete_user', { userId: PAT })
+    expect(repo.softDeleteUser).toHaveBeenCalledWith(PAT, row('delete_user'))
   })
 
   it('answers 404 for unknown and malformed ids', async () => {
@@ -79,13 +81,24 @@ describe('guardrails', () => {
     expect(repo.restoreUser).not.toHaveBeenCalled()
     users = [rec(PAT, 'pat@x.y', { status: 'deleted', deletedAt: ago(PURGE_AFTER_MS - 1000) })]
     expect(await restoreUser(deps, PAT)).toMatchObject({ ok: true })
-    expect(audit).toHaveBeenCalledWith('restore_user', { userId: PAT })
+    expect(repo.restoreUser).toHaveBeenCalledWith(PAT, row('restore_user'))
   })
 
-  it('does not apply a change whose audit row cannot be written', async () => {
-    audit.mockRejectedValueOnce(new Error('audit down'))
-    await expect(setUserDisabled(deps, PAT, true)).rejects.toThrow('audit down')
-    expect(repo.setDisabled).not.toHaveBeenCalled()
+  it('hands the audit row to the change and writes none of its own', async () => {
+    await setUserDisabled(deps, PAT, true)
+    expect(repo.setDisabled).toHaveBeenCalledWith(PAT, true, row('disable_user'))
+    repo.setDisabled.mockResolvedValueOnce(false)
+    expect(await setUserDisabled(deps, PAT, false)).toMatchObject({ status: 404 })
+    repo.softDeleteUser.mockRejectedValueOnce(new Error('db down'))
+    await expect(softDeleteUser(deps, PAT, 'pat@x.y')).rejects.toThrow('db down')
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  it('succeeds without writing when the account is already deleted', async () => {
+    users = [rec(PAT, 'pat@x.y', { status: 'deleted', deletedAt: ago(1000) })]
+    expect(await softDeleteUser(deps, PAT, 'pat@x.y')).toMatchObject({ ok: true })
+    expect(repo.softDeleteUser).not.toHaveBeenCalled()
+    expect(audit).not.toHaveBeenCalled()
   })
 })
 

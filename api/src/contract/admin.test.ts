@@ -34,6 +34,15 @@ describe('ListAdminAuditQuerySchema', () => {
     expect(ListAdminAuditQuerySchema.parse({ limit: '200' }).limit).toBe(200)
   })
 
+  it('accepts a createdAt|id cursor and a bare datetime', () => {
+    for (const before of ['2026-01-02T00:00:00.0000000Z|42', '2026-01-02T00:00:00Z']) {
+      expect(ListAdminAuditQuerySchema.parse({ before }).before).toBe(before)
+    }
+    for (const before of ['2026-01-02T00:00:00Z|x', '2026-01-02T00:00:00Z|1|2', 'today|1']) {
+      expect(ListAdminAuditQuerySchema.safeParse({ before }).success).toBe(false)
+    }
+  })
+
   it.each([{ limit: '201' }, { limit: '0' }, { limit: '1.5' }, { limit: 'x' }, { userId: 'nope' }, { before: 'today' }])(
     'rejects %o',
     (query) => {
