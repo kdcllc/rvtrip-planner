@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, FocusEvent } from 'react'
 import './App.css'
 import { useTripFuelPricing } from '../features/trip/useTripFuelPricing'
 import { useTripTotals } from '../features/trip/useTripTotals'
@@ -16,12 +17,22 @@ import { getCurrentTrip } from '../services/storage/tripStorage'
 import { useTripsPersistence } from '../features/trip/useTripsPersistence'
 import { ImportTripModal } from '../components/common/ImportTripModal'
 import { VersionLabel } from '../components/common/VersionLabel'
-import { FloatingActionButtons } from '../components/common/FloatingActionButtons'
+import { BottomSheet } from '../components/common/BottomSheet'
+import { Icon } from '../components/common/Icon'
+import { MEDIA, type SheetSnap } from '../config/layout'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DeleteTripModal } from '../components/common/DeleteTripModal'
 import { AdminView } from '../features/admin/AdminView'
 import { AdminTripEditor } from '../features/admin/AdminTripEditor'
 import type { TripsApi } from '../services/storage/tripStorage'
 import { useTripExports } from '../features/trip/useTripExports'
+
+/** Visible sheet height on mobile: handle, "Add stop" and the summary chips. */
+const MOBILE_PEEK_PX = 168
+// Module constants: the map needs its padding from the first render, with a stable identity.
+const DESKTOP_MAP_PADDING = { top: 60, right: 60, bottom: 60, left: 60 }
+const MOBILE_MAP_PADDING = { top: 40, right: 40, bottom: MOBILE_PEEK_PX, left: 40 }
+const MOBILE_LAYOUT_STYLE = { '--sheet-peek-height': `${MOBILE_PEEK_PX}px` } as CSSProperties
 
 type PlannerProps = {
   initialState: TripsState
@@ -106,7 +117,6 @@ export function Planner({
     previewStopId,
     setPreviewStopId,
     mapFocusRequest,
-    isMapVisible,
     tripFormRef,
     preferredStopId,
     stopDateSignature,
@@ -116,7 +126,6 @@ export function Planner({
     handleStopHover,
     handleSelectStop,
     handleStopDoubleClick,
-    handleScrollToMap,
     handleAddStop,
     reset: resetFocus,
   } = useStopFocus(currentTrip, currentStops)
@@ -173,10 +182,48 @@ export function Planner({
   } = actions
   const [showVehicleSettings, setShowVehicleSettings] = useState(false)
   const isAdminOpen = isAdmin && showAdmin
+  const isMobile = useMediaQuery(MEDIA.mobile)
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>('peek')
+  // State, not a ref: TripForm must re-render once the drawer's portal target exists.
+  const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null)
+  // Only the mobile sheet can hide content below its peek fold.
+  const raiseSheet = useCallback(() => {
+    if (isMobile) setSheetSnap((snap) => (snap === 'peek' ? 'half' : snap))
+  }, [isMobile])
+  // The browser scrolls to a focused control before the raise shrinks the peek area,
+  // so scroll to it again once the new layout is in the DOM.
+  const focusedPeekControlRef = useRef<Element | null>(null)
+  const revealFocusedControl = (event: FocusEvent) => {
+    if (!isMobile || sheetSnap !== 'peek') return
+    focusedPeekControlRef.current = event.target
+    raiseSheet()
+  }
+  useLayoutEffect(() => {
+    if (sheetSnap === 'peek') return
+    focusedPeekControlRef.current?.scrollIntoView?.({ block: 'nearest' })
+    focusedPeekControlRef.current = null
+  }, [sheetSnap])
+  // Stable between breakpoint changes: TripMap rebuilds its markers when this changes.
+  const revealStop = useCallback(
+    (stopId: string) => {
+      raiseSheet()
+      handleStopDoubleClick(stopId)
+    },
+    [raiseSheet, handleStopDoubleClick],
+  )
+  // In admin mode this planner already sits inside the outer app shell.
+  let shellClassName: string | undefined
+  if (!adminEdit) shellClassName = isAdminOpen ? 'app-shell' : 'app-shell app-shell--planner'
+  const layoutClassName = [
+    'planner-layout',
+    isMobile && 'planner-layout--mobile',
+    adminEdit && 'planner-layout--nested',
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
-    // In admin mode this planner already sits inside the outer app shell.
     <div
-      className={adminEdit ? undefined : 'app-shell'}
+      className={shellClassName}
       style={adminEdit ? { display: 'contents' } : undefined}
     >
       {isAdminOpen ? (
@@ -214,43 +261,52 @@ export function Planner({
       ) : null}
       {/* Hidden rather than unmounted, so the planner keeps its state while Admin is open. */}
       <div style={{ display: isAdminOpen ? 'none' : 'contents' }}>
-        <header className="hero">
-          <PlannerHeader
-            persistence={persistence}
-            tripExports={tripExports}
-            actions={actions}
-            hasStops={currentStops.length > 0}
-            isAdmin={isAdmin}
-            notice={notice}
-            userEmail={userEmail}
-            adminEdit={adminEdit}
-            onOpenVehicleSettings={() => setShowVehicleSettings(true)}
-          />
-          <TripSummaryCard
-            stopCount={currentStops.length}
-            hasTrip={Boolean(currentTrip)}
-            totals={totals}
-            pricing={pricing}
-            onManageVehicles={() => setShowVehicleSettings(true)}
-            vehicleLocked={Boolean(adminEdit)}
-          />
-        </header>
-
-        <main className="grid">
-          <section className="panel panel-map">
-            <TripMap
-              stops={currentStops}
-              onBoundsChange={setMapBounds}
-              onStopHover={handleStopHover}
-              onStopDoubleClick={handleStopDoubleClick}
-              highlightStopId={previewStopId ?? currentStopId}
-              focusRequest={mapFocusRequest}
+        <div className={layoutClassName} style={isMobile ? MOBILE_LAYOUT_STYLE : undefined}>
+          <header className="app-header">
+            <PlannerHeader
+              persistence={persistence}
+              tripExports={tripExports}
+              actions={actions}
+              hasStops={currentStops.length > 0}
+              isAdmin={isAdmin}
+              notice={notice}
+              userEmail={userEmail}
+              adminEdit={adminEdit}
+              onOpenVehicleSettings={() => setShowVehicleSettings(true)}
             />
-          </section>
+          </header>
 
-          <section className="panel panel-form">
+          {/* One element tree for both layouts, so crossing the breakpoint never remounts. */}
+          <BottomSheet
+            variant={isMobile ? 'sheet' : 'sidebar'}
+            snap={sheetSnap}
+            onSnapChange={setSheetSnap}
+            label="Trip itinerary"
+            peekContent={
+              <>
+                {isMobile ? (
+                  <button className="primary planner-peek-add" type="button" onClick={handleAddStop}>
+                    <Icon name="plus" />
+                    Add stop
+                  </button>
+                ) : null}
+                {/* Focus on a control below the peek fold brings it into view. */}
+                <div onFocus={revealFocusedControl}>
+                  <TripSummaryCard
+                    stopCount={currentStops.length}
+                    hasTrip={Boolean(currentTrip)}
+                    totals={totals}
+                    pricing={pricing}
+                    onManageVehicles={() => setShowVehicleSettings(true)}
+                    vehicleLocked={Boolean(adminEdit)}
+                  />
+                </div>
+              </>
+            }
+          >
             <TripForm
               ref={tripFormRef}
+              overlayContainer={overlayElement}
               stops={currentStops}
               onAddStop={addStop}
               onRemoveStop={removeStop}
@@ -270,9 +326,24 @@ export function Planner({
               onSelectStop={handleSelectStop}
               onPreviewStop={setPreviewStopId}
             />
-          </section>
-        </main>
-        <VersionLabel />
+            <VersionLabel />
+          </BottomSheet>
+
+          <main className="planner-map">
+            <TripMap
+              stops={currentStops}
+              padding={isMobile ? MOBILE_MAP_PADDING : DESKTOP_MAP_PADDING}
+              onBoundsChange={setMapBounds}
+              onStopHover={handleStopHover}
+              onStopDoubleClick={revealStop}
+              highlightStopId={previewStopId ?? currentStopId}
+              focusRequest={mapFocusRequest}
+            />
+          </main>
+        </div>
+
+        {/* The stop drawer portals here, so it hides along with this planner. */}
+        <div className="planner-overlays" ref={setOverlayElement} />
 
         <VehicleSettingsModal
           isOpen={showVehicleSettings}
@@ -301,11 +372,6 @@ export function Planner({
           }
           onConfirm={handleConfirmDeleteTrip}
           onCancel={handleCancelDeleteTrip}
-        />
-        <FloatingActionButtons
-          onAddStop={handleAddStop}
-          onScrollToMap={handleScrollToMap}
-          showScrollToMap={!isMapVisible}
         />
       </div>
     </div>

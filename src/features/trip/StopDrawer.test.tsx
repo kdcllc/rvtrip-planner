@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { StopDrawer } from './StopDrawer'
 import type { StopFormValues, StopFormValidationState } from './StopFormFields'
 import type { TripStop } from '../../domain/trip/types'
+import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
 
 /**
  * Unit tests for StopDrawer form layout CSS styling fixes
@@ -383,5 +384,32 @@ describe('StopDrawer delete prompt', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete stop' })).toHaveFocus()
+  })
+})
+
+describe('StopDrawer over-limit note reason (B62)', () => {
+  it('uses the plural "characters" when the note is 2 or more over the limit', () => {
+    render(
+      <StopDrawer
+        isOpen
+        mode="edit"
+        stop={null}
+        predictions={[]}
+        validationState={{ status: 'idle', predictionStatus: 'idle', message: '', lastValidatedAddress: '' }}
+        error=""
+        formValues={{ note: 'x'.repeat(STOP_NOTE_MAX_LENGTH + 3) }}
+        isDirty
+        isNoteOverLimit
+        onFieldChange={vi.fn()}
+        onSelectPrediction={vi.fn()}
+        onGenerateSourceUrl={vi.fn()}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveAccessibleDescription(
+      'Shorten the note by 3 characters to save.',
+    )
   })
 })

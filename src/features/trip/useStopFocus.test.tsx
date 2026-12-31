@@ -81,4 +81,30 @@ describe('useStopFocus', () => {
     expect(result.current.previewStopId).toBe('a')
     expect(result.current.stopDateSignature).toBe('')
   })
+
+  it('handleAddStop opens the add drawer at once, without scrolling the page', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const openAddDrawer = vi.fn()
+    const { result } = setup()
+    result.current.tripFormRef.current = { openAddDrawer }
+    act(() => result.current.handleAddStop())
+    expect(openAddDrawer).toHaveBeenCalledTimes(1)
+    expect(scrollTo).not.toHaveBeenCalled()
+    scrollTo.mockRestore()
+  })
+
+  it('handleStopDoubleClick focuses the stop and scrolls its row into view', () => {
+    vi.useFakeTimers()
+    const row = document.createElement('div')
+    row.className = 'stop-item'
+    row.dataset.stopId = 'b'
+    row.scrollIntoView = vi.fn()
+    document.body.appendChild(row)
+    const { result } = setup()
+    act(() => result.current.handleStopDoubleClick('b'))
+    act(() => vi.runOnlyPendingTimers())
+    expect(result.current.currentStopId).toBe('b')
+    expect(row.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' })
+    row.remove()
+  })
 })

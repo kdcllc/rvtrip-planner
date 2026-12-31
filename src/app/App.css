@@ -8,31 +8,91 @@
   animation: fade-in 0.8s ease-out;
 }
 
-.hero {
+/* The planner fills the window; other states (loading, Admin) keep the padded shell. */
+.app-shell.app-shell--planner {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  animation: none;
+}
+
+.planner-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.planner-layout--mobile {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-header {
+  position: relative;
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
-  align-items: flex-start;
-  justify-content: space-between;
+  min-width: 0;
 }
 
-.hero h1 {
-  font-size: clamp(0.8rem, 1.1vw, 1.3rem);
-  margin-bottom: 12px;
+.app-header > .app-bar-below:not(:empty),
+.app-header > .admin-edit-banner {
+  margin: var(--space-2) var(--space-3);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 24px;
+.planner-layout .bottom-sheet--sidebar {
+  min-height: 0;
+  border-right: 1px solid var(--color-border);
+  padding-top: var(--space-3);
 }
 
-.panel {
-  background: var(--color-surface);
-  border-radius: var(--radius-xl);
-  padding: 24px;
-    overflow-x: hidden;
-  box-shadow: var(--shadow-soft);
+.planner-layout .bottom-sheet__body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.planner-peek-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: calc(100% - 2 * var(--space-3));
+  min-height: 44px;
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+.planner-map {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.planner-map > .map-wrap {
+  flex: 1;
+}
+
+/* Keep the map attribution and controls above the peeking sheet. */
+.planner-layout--mobile .maplibregl-ctrl-bottom-left,
+.planner-layout--mobile .maplibregl-ctrl-bottom-right {
+  bottom: var(--sheet-peek-height);
+}
+
+/* Admin trip editor: the planner shares the outer shell with its notices. */
+.app-shell:has(.planner-layout--nested) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  height: 100dvh;
+  animation: none;
+}
+
+.planner-layout--nested {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
 }
 
 .panel-header {
@@ -58,75 +118,8 @@
   }
 }
 
-/* ==================== Floating Action Buttons ==================== */
-.floating-action-buttons {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 35;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: center;
-}
-
-.fab {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-hover) 100%);
-  color: var(--color-on-accent);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-accent);
-  transition: transform var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
-  animation: fade-in 0.3s ease-out;
-}
-
-.fab:hover {
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: var(--shadow-accent-strong);
-}
-
-.fab:active {
-  transform: translateY(0) scale(0.98);
-}
-
-.fab svg {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2.5;
-}
-
-/* Responsive sizing */
-@media (max-width: 900px) {
-  .floating-action-buttons {
-    bottom: 20px;
-    right: 20px;
-    gap: 10px;
-  }
-
-  .fab {
-    width: 52px;
-    height: 52px;
-  }
-}
-
-@media (max-width: 900px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
-
-  .panel {
-    padding: 20px;
-  }
-}
-
-@media (max-width: 600px) {
-  .panel {
-    padding: 16px;
+@media (min-width: 769px) and (max-width: 1023px) {
+  .planner-layout {
+    --sidebar-width: 320px;
   }
 }

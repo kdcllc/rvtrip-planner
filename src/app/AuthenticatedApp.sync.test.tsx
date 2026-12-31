@@ -69,7 +69,6 @@ vi.mock('../features/trip/TripSelector', () => ({
 }))
 vi.mock('../features/trip/VehicleSettingsModal', () => ({ VehicleSettingsModal: () => null }))
 vi.mock('../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
-vi.mock('../components/common/FloatingActionButtons', () => ({ FloatingActionButtons: () => null }))
 vi.mock('../hooks/useVehicleSettings', () => {
   const garage = {
     vehicles: [{ id: 'v1', name: '', fuelType: 'gasoline', mpg: 10, tankGallons: null }],

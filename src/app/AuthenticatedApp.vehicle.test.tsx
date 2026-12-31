@@ -73,7 +73,6 @@ vi.mock('../features/trip/VehicleSettingsModal', () => ({
     isOpen ? <div data-testid="vehicle-dialog">{selectedVehicleId}</div> : null,
 }))
 vi.mock('../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
-vi.mock('../components/common/FloatingActionButtons', () => ({ FloatingActionButtons: () => null }))
 vi.mock('../hooks/useVehicleSettings', () => {
   const garage = {
     vehicles: [

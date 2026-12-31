@@ -18,9 +18,7 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
     stopId: string
     nonce: number
   } | null>(null)
-  const [isMapVisible, setIsMapVisible] = useState(true)
   const [todayKey, setTodayKey] = useState(getTodayKey)
-  const mapPanelRef = useRef<HTMLElement | null>(null)
   const tripFormRef = useRef<TripFormRef>(null)
   const lastAutoFocusSignatureRef = useRef('')
 
@@ -120,46 +118,8 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
     }
   }, [])
 
-  const handleScrollToMap = useCallback(() => {
-    const mapPanel = document.querySelector('.panel-map')
-    if (mapPanel) {
-      mapPanel.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }, [])
-
   const handleAddStop = useCallback(() => {
-    // Scroll to top smoothly
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    // Open the drawer for adding a new stop
-    setTimeout(() => {
-      tripFormRef.current?.openAddDrawer()
-    }, 300)
-  }, [])
-
-  // Scroll detection for map visibility
-  useEffect(() => {
-    const mapPanel = document.querySelector('.panel-map')
-    if (!mapPanel) return
-
-    mapPanelRef.current = mapPanel as HTMLElement
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          setIsMapVisible(entry.isIntersecting)
-        })
-      },
-      {
-        threshold: 0.1,
-        rootMargin: '-100px 0px 0px 0px',
-      }
-    )
-
-    observer.observe(mapPanel)
-
-    return () => {
-      observer.disconnect()
-    }
+    tripFormRef.current?.openAddDrawer()
   }, [])
 
   const reset = useCallback(() => {
@@ -175,7 +135,6 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
     previewStopId,
     setPreviewStopId,
     mapFocusRequest,
-    isMapVisible,
     tripFormRef,
     preferredStopId,
     stopDateSignature,
@@ -185,7 +144,6 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
     handleStopHover,
     handleSelectStop,
     handleStopDoubleClick,
-    handleScrollToMap,
     handleAddStop,
     reset,
   }
