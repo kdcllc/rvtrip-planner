@@ -95,7 +95,7 @@ This builds the SPA and the bundled API (via `swa-cli.config.json`) and deploys 
 - `GET /api/ping` returns 200 `application/json` (`{"ok":true}`)
 - `GET /api/trips` without a session returns 401
 - The site root shows the landing page for signed-out visitors (Sign up, Log in, Request an invite); register with a single-use invite code or link (emailed, or copied by an admin from Access requests)
-- A signed-in admin (an address in `ADMIN_EMAILS`) sees an "Admin" button in the header; the Admin view has Users, Trips, Access requests, Invites, System status and Audit log, served by `/api/manage/*`. Trips are saved per trip through `PUT /api/trips/{tripId}`
+- A signed-in admin (an address in `ADMIN_EMAILS`) sees an "Admin" button in the header (at 768 px and narrower, "Admin" is in the "More actions" menu); the Admin view has Users, Trips, Access requests, Invites, System status and Audit log, served by `/api/manage/*`. Trips are saved per trip through `PUT /api/trips/{tripId}`
 - To check email delivery, a signed-in admin opens Admin, then System status, then under Email delivery chooses "Send test email"; the test email goes to the admin's own address, at most once a minute
 
 ---
