@@ -17,7 +17,7 @@ export type MapBounds = {
  * - "City, State"
  * - "Address, City, ST"
  */
-export const extractStateFromAddress = (address: string): string | null => {
+const extractStateFromAddress = (address: string): string | null => {
   if (!address) {
     return null
   }

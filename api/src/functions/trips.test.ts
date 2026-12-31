@@ -21,7 +21,9 @@ vi.mock('../shared/db', async () => {
 })
 vi.mock('../shared/http', async () => {
   const { DatabaseUnavailableError } = await import('../shared/db')
+  const { readBody } = await vi.importActual<typeof import('../shared/http')>('../shared/http')
   return {
+    readBody,
     csrfGuard: h.csrf,
     json: (b: unknown, status = 200) => ({ status, jsonBody: b }),
     error: (status: number, error: string, code?: string) => ({
@@ -282,12 +284,15 @@ describe('DELETE /api/trips/{tripId}', () => {
   })
 
   it('deletes scoped by session user and clears the current trip pointer', async () => {
-    h.query.mockResolvedValue({ recordset: [] })
+    h.query.mockResolvedValue({ recordset: [], rowsAffected: [1, 1] })
     const res = await del()
     expect(res.status).toBe(200)
     expect(res.jsonBody).toEqual({ ok: true })
     const [text, params] = h.query.mock.calls[0]
-    expect(text).toMatch(/DELETE FROM dbo\.user_trips WHERE user_id = @userId AND trip_id = @tripId/)
+    expect(text).not.toMatch(/DELETE FROM/)
+    expect(text).toMatch(
+      /UPDATE dbo\.user_trips SET deleted_at = SYSUTCDATETIME\(\)\s+WHERE user_id = @userId AND trip_id = @tripId AND deleted_at IS NULL/,
+    )
     expect(text).toMatch(/UPDATE dbo\.users SET current_trip_id = NULL WHERE id = @userId AND current_trip_id = @tripId/)
     expect(params.userId.value).toBe('u1')
     expect(params.tripId.value).toBe('t1')

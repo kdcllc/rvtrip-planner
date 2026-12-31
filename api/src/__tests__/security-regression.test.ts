@@ -3,7 +3,7 @@
 // (shared/db query), password hashing (speed) and the ACS email sender are replaced.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type User = { id: string; email: string; password_hash: string; failed_attempts: number; locked_until: Date | null }
+type User = { id: string; email: string; password_hash: string; failed_attempts: number; locked_until: Date | null; disabled_at?: Date; deleted_at?: Date }
 type Session = { token: string; user_id: string; expires_at: Date }
 type ResetToken = { token: string; user_id: string; expires_at: Date; used: boolean }
 
@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   current: new Map<string, string | null>(),
   queryFn: vi.fn(),
   sentLinks: [] as string[],
+  codes: new Set<string>(),
   reqs: [] as Array<{ email: string; name: string; ipHash: string }>,
   invitesSent: [] as string[],
   notified: [] as string[],
@@ -61,6 +62,7 @@ import { resetPassword } from '../functions/resetPassword'
 import { deleteTrip, getTrips, importTrips, putTrip, putTripSelection } from '../functions/trips'
 import { createInvite, declineInvite, listInviteRequests, sendInvite } from '../functions/adminInviteRequests'
 import { inviteRequests } from '../functions/inviteRequests'
+import { hashInviteCode } from '../shared/inviteCodes'
 import { getVehicles, putVehicles } from '../functions/vehicles'
 import { getFuelPrices } from '../functions/fuelPrices'
 import '../functions/adminTestEmail'
@@ -81,9 +83,11 @@ function installFakeDb() {
   h.queryFn.mockImplementation(async (text: string, p: Record<string, { value: unknown }> = {}) => {
     const v = (k: string) => p[k]?.value
     const rs = (rows: unknown[]) => ({ recordset: rows })
-    if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*DECLARE @req TABLE/.test(text)) return rs([{ id: null }])
-    if (/^INSERT INTO dbo\.users/.test(text)) {
+    if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*DECLARE @req TABLE/.test(text)) {
+      // Consume-and-register: single-use, nothing changes on an unknown code or duplicate email.
+      if (!h.codes.has(v('codeHash') as string)) return rs([{ id: null }])
       if ([...users().values()].some((u) => u.email === v('email'))) throw Object.assign(new Error('dup'), { number: 2627 })
+      h.codes.delete(v('codeHash') as string)
       const id = `user-${h.nextId++}`
       users().set(id, { id, email: v('email'), password_hash: v('passwordHash'), failed_attempts: 0, locked_until: null })
       return rs([{ id }])
@@ -95,7 +99,9 @@ function installFakeDb() {
     if (/FROM dbo\.sessions s JOIN dbo\.users/.test(text)) {
       const s = sessions().get(v('token'))
       const u = s && users().get(s.user_id)
-      return rs(s && u ? [{ id: u.id, email: u.email, expires_at: s.expires_at }] : [])
+      const hidden = (c: 'disabled_at' | 'deleted_at') => Boolean(u?.[c]) && text.includes(`u.${c} IS NULL`)
+      const visible = s && u && !hidden('disabled_at') && !hidden('deleted_at')
+      return rs(visible ? [{ id: u.id, email: u.email, expires_at: s.expires_at }] : [])
     }
     if (/^DELETE FROM dbo\.sessions WHERE user_id = @userId AND expires_at/.test(text)) {
       for (const [t, s] of sessions()) if (s.user_id === v('userId') && s.expires_at <= v('now')) sessions().delete(t)
@@ -176,14 +182,14 @@ function installFakeDb() {
     const tk = () => `${v('userId')}|${v('tripId')}`
     if (/^SELECT trip_id, data, version FROM dbo\.user_trips/.test(text)) {
       const prefix = `${v('userId')}|`
-      return rs([...h.trips].filter(([k]) => k.startsWith(prefix)).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
+      return rs([...h.trips].filter(([k, r]) => k.startsWith(prefix) && !(r as { deleted?: boolean }).deleted).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
     }
     if (/^SELECT current_trip_id FROM dbo\.users/.test(text)) {
       return rs([{ current_trip_id: h.current.get(v('userId')) ?? null }])
     }
     if (/^SELECT data, version FROM dbo\.user_trips/.test(text)) {
-      const r = h.trips.get(tk())
-      return rs(r ? [r] : [])
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      return rs(r && !r.deleted ? [r] : [])
     }
     if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+VALUES/.test(text)) {
       if (h.trips.has(tk())) throw Object.assign(new Error('duplicate key'), { number: 2627 })
@@ -191,21 +197,24 @@ function installFakeDb() {
       return rs([])
     }
     if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+SELECT/.test(text)) {
-      if (h.trips.has(tk())) return { recordset: [], rowsAffected: [0] }
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      if (r && !r.deleted) return { recordset: [], rowsAffected: [0, 0] }
       h.trips.set(tk(), { data: v('data') as string, version: 1 })
-      return { recordset: [], rowsAffected: [1] }
+      return { recordset: [], rowsAffected: r ? [0, 1] : [1, 0] }
     }
     if (/^UPDATE dbo\.user_trips\s+SET data/.test(text)) {
       const r = h.trips.get(tk())
-      if (!r || r.version !== v('baseVersion')) return rs([])
+      if (!r || (r as { deleted?: boolean }).deleted || r.version !== v('baseVersion')) return rs([])
       r.version += 1
       r.data = v('data') as string
       return rs([{ version: r.version }])
     }
-    if (/^DELETE FROM dbo\.user_trips/.test(text)) {
-      h.trips.delete(tk())
+    if (/^UPDATE dbo\.user_trips SET deleted_at = SYSUTCDATETIME\(\)/.test(text)) {
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      const hit = Boolean(r) && !r!.deleted
+      if (hit) r!.deleted = true
       if (h.current.get(v('userId')) === v('tripId')) h.current.set(v('userId'), null)
-      return rs([])
+      return { recordset: [], rowsAffected: [hit ? 1 : 0] }
     }
     if (/^UPDATE dbo\.users SET current_trip_id = @currentTripId/.test(text)) {
       h.current.set(v('userId'), v('currentTripId') as string | null)
@@ -248,10 +257,15 @@ const tripsBody = {
 const withTrip = <T,>(req: T, tripId = 't1') => Object.assign(req as object, { params: { tripId } }) as never
 const CREDS = { email: 'alice@example.com', password: 'correct horse battery' }
 const INVITE = 'let-me-in'
+/** Seeds a fresh single-use invite code and returns its plain value. */
+function issueCode(): string {
+  const code = `${INVITE}-${h.nextId}-${h.codes.size}`
+  h.codes.add(hashInviteCode(code))
+  return code
+}
 
 const savedEnv = {
   APP_BASE_URL: process.env.APP_BASE_URL,
-  INVITE_CODE: process.env.INVITE_CODE,
   SQL_CONNECTION_STRING: process.env.SQL_CONNECTION_STRING,
   ADMIN_EMAILS: process.env.ADMIN_EMAILS,
   SESSION_SECRET: process.env.SESSION_SECRET,
@@ -259,10 +273,9 @@ const savedEnv = {
 
 beforeEach(() => {
   process.env.APP_BASE_URL = ORIGIN
-  process.env.INVITE_CODE = INVITE
   delete process.env.ADMIN_EMAILS
   process.env.SESSION_SECRET = 'test-session-secret'
-  for (const m of [h.users, h.sessions, h.resets, h.trips, h.current]) m.clear()
+  for (const m of [h.users, h.sessions, h.resets, h.trips, h.current, h.codes]) m.clear()
   h.reqs.length = 0
   h.invitesSent.length = 0
   h.notified.length = 0
@@ -284,7 +297,7 @@ afterEach(() => {
 
 async function registerUser(email = CREDS.email, password = CREDS.password): Promise<{ id: string; jar: Cookies }> {
   const jar: Cookies = { csrf_token: 'seed-csrf' }
-  const res = await register(mkReq('POST', jar, { email, password, inviteCode: INVITE }))
+  const res = await register(mkReq('POST', jar, { email, password, inviteCode: issueCode() }))
   expect(res.status).toBe(201)
   absorb(jar, res)
   return { id: (res.jsonBody as { user: { id: string } }).user.id, jar }
@@ -327,6 +340,24 @@ describe('login does not enumerate accounts', () => {
     expect(serialised[1]).toBe(serialised[0])
     expect(serialised[2]).toBe(serialised[0])
     expect(locked.cookies).toBeUndefined()
+  })
+})
+
+describe('disabled accounts are locked out', () => {
+  it('an existing session of a disabled user gets 401 on GET /api/trips', async () => {
+    const { id, jar } = await registerUser()
+    expect((await getTrips(mkReq('GET', jar))).status).toBe(200)
+    users().get(id)!.disabled_at = new Date()
+    expect((await getTrips(mkReq('GET', jar))).status).toBe(401)
+  })
+
+  it('disabled login gets the generic 401, identical to a wrong password', async () => {
+    const { id } = await registerUser()
+    const wrong = await attempt(CREDS.email, 'not the password')
+    users().get(id)!.disabled_at = new Date()
+    const disabled = await attempt(CREDS.email, CREDS.password)
+    expect(disabled.status).toBe(401)
+    expect(JSON.stringify(disabled)).toBe(JSON.stringify(wrong))
   })
 })
 
@@ -476,7 +507,8 @@ describe('trips require a session and trust only it', () => {
     expect(h.current.has(alice.id)).toBe(false)
     expect((await deleteTrip(withTrip(mkReq('DELETE', bob.jar)))).status).toBe(200)
     expect(h.trips.has(`${alice.id}|t1`)).toBe(true)
-    expect(h.trips.has(`${bob.id}|t1`)).toBe(false)
+    expect(h.trips.get(`${bob.id}|t1`)).toMatchObject({ deleted: true })
+    expect(h.trips.get(`${alice.id}|t1`)).not.toHaveProperty('deleted')
 
     const mine = (await getTrips(mkReq('GET', alice.jar))).jsonBody as { trips: Array<{ trip: { name: string } }> }
     expect(mine.trips.map((t) => t.trip.name)).toEqual(['Coast'])

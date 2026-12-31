@@ -6,13 +6,13 @@ import { EIA_PRODUCT_BY_FUEL, getEiaAreaForState } from './fuelArea'
 import type { FuelType } from './types'
 
 export type FuelPriceRequest = { area: string; product: string; from: string; to: string }
-export type FuelPriceResponse = {
+export type FuelPriceSeries = {
   area: string
   product: string
   points: FuelPricePoint[]
   latest: FuelPricePoint | null
 }
-export type PriceBasis = 'travel-week' | 'latest' | 'fallback'
+type PriceBasis = 'travel-week' | 'latest' | 'fallback'
 export type StopPrice = { price: number; basis: PriceBasis }
 export type BasisSummary = PriceBasis | 'mixed'
 
@@ -95,7 +95,7 @@ export function buildStopPrices(
   stops: ReadonlyArray<PlanStop>,
   startState: string | null,
   fuelType: FuelType,
-  responses: ReadonlyArray<FuelPriceResponse>,
+  responses: ReadonlyArray<FuelPriceSeries>,
   fallbackPrice: number | undefined
 ): Map<string, StopPrice> {
   const merged = new Map<string, { points: FuelPricePoint[]; latest: FuelPricePoint[] }>()

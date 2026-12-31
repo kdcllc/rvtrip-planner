@@ -15,8 +15,8 @@ import {
   PutTripRequestSchema,
   PutTripSelectionRequestSchema,
 } from '../contract/trip'
-import { addMissingTrips, chooseCurrentTrip, listTrips, removeTrip, saveTrip } from '../core/trips'
-import { csrfGuard, error, fromException, json } from '../shared/http'
+import { addMissingTrips, chooseCurrentTrip, listTrips, MAX_BODY_BYTES, removeTrip, saveTrip } from '../core/trips'
+import { csrfGuard, error, fromException, json, readBody } from '../shared/http'
 import { validateSession } from '../shared/session'
 import { tripsRepository } from '../shared/tripsRepository'
 import type {
@@ -28,32 +28,7 @@ import type {
   TripConflictResponse,
 } from '../shared/types'
 
-export { MAX_ID_LENGTH, MAX_IMPORT_TRIPS }
-/** SWA request ceiling is 30 MB. */
-export const MAX_BODY_BYTES = 30 * 1024 * 1024
-
-type ReadBody = { ok: true; body: unknown } | { ok: false; res: HttpResponseInit }
-
-async function readBody(req: HttpRequest): Promise<ReadBody> {
-  const declared = Number(req.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return { ok: false, res: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') }
-  }
-  let text: string
-  try {
-    text = await req.text()
-  } catch {
-    return { ok: false, res: error(400, 'Invalid request body') }
-  }
-  if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) {
-    return { ok: false, res: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') }
-  }
-  try {
-    return { ok: true, body: JSON.parse(text) }
-  } catch {
-    return { ok: false, res: error(400, 'Invalid request body', 'INVALID_BODY') }
-  }
-}
+export { MAX_BODY_BYTES, MAX_ID_LENGTH, MAX_IMPORT_TRIPS }
 
 const validPathId = (id: string | undefined): id is string =>
   id !== undefined && id.length >= 1 && id.length <= MAX_ID_LENGTH
@@ -81,7 +56,7 @@ export async function putTrip(req: HttpRequest): Promise<HttpResponseInit> {
     const parsed = PutTripRequestSchema.safeParse(read.body)
     if (!parsed.success) return error(400, formatZodError(parsed.error), 'INVALID_BODY')
     const { trip, baseVersion } = parsed.data
-    if (trip.id !== tripId) return error(400, 'Invalid trip payload')
+    if (trip.id !== tripId) return error(400, 'Invalid trip payload', 'INVALID_BODY')
     const result = await saveTrip(tripsRepository, user.id, trip, baseVersion)
     if (result.kind === 'saved') return json<PutTripResponse>({ version: result.version })
     const body: TripConflictResponse = { error: 'Version conflict', code: 'VERSION_CONFLICT', current: result.current }

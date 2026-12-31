@@ -10,7 +10,8 @@ const MIN_PASSWORD_LENGTH = 12 // same rule as register
 const MAX_PASSWORD_LENGTH = 256
 const INVALID_TOKEN = 'Invalid or expired reset link'
 
-type TokenRow = { user_id: string; expires_at: Date | string; used: boolean | number }
+// blocked: non-zero when the token's account is disabled or soft-deleted.
+type TokenRow = { user_id: string; expires_at: Date | string; used: boolean | number; blocked?: number }
 
 export async function resetPassword(req: HttpRequest): Promise<HttpResponseInit> {
   try {
@@ -34,7 +35,10 @@ export async function resetPassword(req: HttpRequest): Promise<HttpResponseInit>
     // Lookup by primary key (exact match only).
     const tokenParam = { type: sql.NVarChar(128), value: token }
     const found = await query<TokenRow>(
-      'SELECT user_id, expires_at, used FROM dbo.password_reset_tokens WHERE token = @token',
+      `SELECT user_id, expires_at, used,
+         (SELECT COUNT(*) FROM dbo.users u WHERE u.id = dbo.password_reset_tokens.user_id
+             AND (u.disabled_at IS NOT NULL OR u.deleted_at IS NOT NULL)) AS blocked
+         FROM dbo.password_reset_tokens WHERE token = @token`,
       { token: tokenParam },
     )
     const row = found.recordset[0]
@@ -52,7 +56,8 @@ export async function resetPassword(req: HttpRequest): Promise<HttpResponseInit>
       { token: tokenParam, now: { type: sql.DateTimeOffset, value: new Date() } },
     )
     const userId = claimed.recordset[0]?.user_id
-    if (!userId) return error(400, INVALID_TOKEN)
+    // Checked after the claim so a blocked account's token is spent.
+    if (!userId || row.blocked) return error(400, INVALID_TOKEN)
 
     await query(
       'UPDATE dbo.users SET password_hash = @passwordHash, failed_attempts = 0, locked_until = NULL WHERE id = @userId',

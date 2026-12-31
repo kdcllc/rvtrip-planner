@@ -2,7 +2,7 @@
 // Only the transport (fetchWithBackoff) and heavy map/form widgets are stubbed; the invite,
 // admin, auth and storage service layers, AuthProvider and App wiring are real.
 import { forwardRef } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -149,7 +149,7 @@ describe('signed-out landing flow', () => {
 
     expect(await screen.findByLabelText('Invite code')).toHaveValue('XYZ-123')
     expect(screen.queryByRole('heading', { level: 1, name: /plan your next rv road trip/i })).not.toBeInTheDocument()
-    expect(window.location.search).not.toContain('invite')
+    await waitFor(() => expect(window.location.search).not.toContain('invite'))
   })
 })
 
@@ -182,8 +182,9 @@ describe('admin flow', () => {
     signInAs(true)
     renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Access requests' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
+    const dialog = await screen.findByRole('region', { name: 'Access requests' })
     expect(await within(dialog).findByText('dana@example.com')).toBeInTheDocument()
     expect(callsTo('/api/manage/invite-requests', 'GET')).toHaveLength(1)
 
@@ -216,8 +217,9 @@ describe('admin flow', () => {
     })
     renderApp()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Access requests' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
+    const dialog = await screen.findByRole('region', { name: 'Access requests' })
     await userEvent.type(await within(dialog).findByLabelText('Email'), 'dana@example.com')
     await userEvent.type(within(dialog).getByLabelText('Name (optional)'), 'Dana Driver')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))
@@ -235,7 +237,7 @@ describe('admin flow', () => {
     signInAs(false)
     renderApp()
     expect(await screen.findByTestId('trip-map')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Access requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument()
     expect(callsTo('/api/manage/invite-requests')).toHaveLength(0)
   })
 })

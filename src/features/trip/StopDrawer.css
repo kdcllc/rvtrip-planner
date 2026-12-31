@@ -370,6 +370,18 @@
   background: var(--color-surface-strong);
   flex-shrink: 0;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.footer-save-reason {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+}
+
+.stop-drawer-footer button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .footer-actions-left,
@@ -381,6 +393,31 @@
 
 .footer-actions-right {
   margin-left: auto;
+}
+
+/* Inline delete / discard prompts */
+.drawer-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.drawer-prompt p {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
+.drawer-prompt button {
+  min-height: 44px;
+}
+
+.drawer-discard {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-danger);
+  background: var(--color-surface);
+  flex-shrink: 0;
 }
 
 /* Scroll behavior for long forms */

@@ -8,7 +8,6 @@ const admin = vi.hoisted(() => ({
   createInvite: vi.fn(),
   sendInvite: vi.fn(),
   declineInvite: vi.fn(),
-  sendTestEmail: vi.fn(),
 }))
 vi.mock('../../services/admin/adminClient', () => admin)
 
@@ -34,7 +33,7 @@ const rows = [
 ]
 
 const setup = async () => {
-  const props = { onClose: vi.fn(), onSessionExpired: vi.fn() }
+  const props = { onSessionExpired: vi.fn() }
   const user = userEvent.setup()
   render(<AccessRequestsPanel {...props} />)
   await screen.findByRole('table')
@@ -47,9 +46,11 @@ beforeEach(() => {
 })
 
 describe('AccessRequestsPanel', () => {
-  it('renders as a labelled dialog and shows pending rows by default', async () => {
+  it('renders as a labelled section and shows pending rows by default', async () => {
     await setup()
-    expect(screen.getByRole('dialog', { name: 'Access requests' })).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByRole('region', { name: 'Access requests' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Access requests' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('ann@example.com')).toBeInTheDocument()
     expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument()
   })
@@ -110,7 +111,7 @@ describe('AccessRequestsPanel', () => {
 
   it('shows an Admins only message when forbidden', async () => {
     admin.listInviteRequests.mockResolvedValue({ kind: 'forbidden' })
-    const props = { onClose: vi.fn(), onSessionExpired: vi.fn() }
+    const props = { onSessionExpired: vi.fn() }
     render(<AccessRequestsPanel {...props} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Admins only')
     expect(props.onSessionExpired).not.toHaveBeenCalled()
@@ -118,7 +119,7 @@ describe('AccessRequestsPanel', () => {
 
   it('calls onSessionExpired when the session has expired', async () => {
     admin.listInviteRequests.mockResolvedValue({ kind: 'session-expired' })
-    const props = { onClose: vi.fn(), onSessionExpired: vi.fn() }
+    const props = { onSessionExpired: vi.fn() }
     render(<AccessRequestsPanel {...props} />)
     await waitFor(() => expect(props.onSessionExpired).toHaveBeenCalledTimes(1))
   })
@@ -127,17 +128,21 @@ describe('AccessRequestsPanel', () => {
     admin.listInviteRequests.mockResolvedValueOnce({ kind: 'database-waking' })
     admin.listInviteRequests.mockResolvedValueOnce({ kind: 'ok', requests: [] })
     const user = userEvent.setup()
-    render(<AccessRequestsPanel onClose={vi.fn()} onSessionExpired={vi.fn()} />)
+    render(<AccessRequestsPanel onSessionExpired={vi.fn()} />)
     await user.click(await screen.findByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('No access requests yet')).toBeInTheDocument()
   })
 
-  it('closes on Escape after clicking Decline (focus not on a dialog control)', async () => {
-    const { props, user } = await setup()
+  it('marks the decline confirm as an inline prompt and cancels it with Escape', async () => {
+    const { user } = await setup()
     await user.click(screen.getByRole('button', { name: 'Decline' }))
-    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    const group = screen.getByRole('group', { name: 'Confirm decline for ann@example.com' })
+    expect(group).toHaveAttribute('data-inline-prompt')
+    expect(within(group).getByRole('button', { name: 'No' })).toHaveFocus()
     await user.keyboard('{Escape}')
-    expect(props.onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('group', { name: /Confirm decline/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('region')).toContainElement(document.activeElement as HTMLElement)
+    expect(admin.declineInvite).not.toHaveBeenCalled()
   })
 
   it('keeps row B busy after row A resolves', async () => {
@@ -162,26 +167,12 @@ describe('AccessRequestsPanel', () => {
     await waitFor(() => expect(screen.queryByText('ann@example.com')).not.toBeInTheDocument())
     const rowB = screen.getByText('eve@example.com').closest('tr')!
     expect(rowB).toHaveAttribute('aria-busy', 'true')
-    expect(within(rowB).getByRole('button', { name: 'Send invite' })).toBeDisabled()
-  })
-
-  it('restores focus to the opener on close', async () => {
-    const opener = document.createElement('button')
-    document.body.appendChild(opener)
-    opener.focus()
-    const { unmount } = render(<AccessRequestsPanel onClose={vi.fn()} onSessionExpired={vi.fn()} />)
-    await screen.findByRole('table')
-    expect(opener).not.toHaveFocus()
-    unmount()
-    expect(opener).toHaveFocus()
-    opener.remove()
-  })
-
-  it('closes on Escape and moves focus inside on open', async () => {
-    const { props, user } = await setup()
-    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
-    await user.keyboard('{Escape}')
-    expect(props.onClose).toHaveBeenCalledTimes(1)
+    const busyButton = within(rowB).getByRole('button', { name: 'Send invite' })
+    expect(busyButton).toHaveAttribute('aria-disabled', 'true')
+    await user.click(busyButton)
+    expect(admin.sendInvite).toHaveBeenCalledTimes(2)
+    await user.click(within(rowB).getByRole('button', { name: 'Decline' }))
+    expect(within(rowB).queryByRole('group')).not.toBeInTheDocument()
   })
 
   describe('invite form', () => {
@@ -240,7 +231,10 @@ describe('AccessRequestsPanel', () => {
       admin.createInvite.mockImplementation(() => new Promise(() => {}))
       const { user } = await setup()
       await fill(user, 'new@example.com')
-      expect(await screen.findByRole('button', { name: 'Inviting…' })).toBeDisabled()
+      const button = await screen.findByRole('button', { name: 'Inviting…' })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button)
+      expect(admin.createInvite).toHaveBeenCalledTimes(1)
     })
 
     it('Copy writes to the clipboard and shows Copied; Done hides the link', async () => {
@@ -265,53 +259,52 @@ describe('AccessRequestsPanel', () => {
     })
   })
 
-  describe('email delivery', () => {
-    it('disables the button and shows Sending… while the request is pending', async () => {
-      let resolve!: (v: unknown) => void
-      admin.sendTestEmail.mockReturnValue(new Promise((r) => (resolve = r)))
+  describe('accessibility', () => {
+    it('moves focus to the invite form error when the invite fails', async () => {
+      admin.createInvite.mockResolvedValue({ kind: 'error', message: 'smtp down' })
       const { user } = await setup()
-      expect(screen.getByRole('heading', { name: 'Email delivery' })).toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Send test email' }))
-      expect(await screen.findByRole('button', { name: 'Sending…' })).toBeDisabled()
-      resolve({ kind: 'sent', sentTo: 'a@b.co', sender: 's@x.dev' })
-      expect(await screen.findByRole('button', { name: 'Send test email' })).toBeEnabled()
-      expect(admin.sendTestEmail).toHaveBeenCalledTimes(1)
+      await user.type(screen.getByLabelText('Email'), 'new@example.com')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+      expect(await screen.findByText('smtp down')).toHaveFocus()
     })
 
-    it('shows the address and sender after success', async () => {
-      admin.sendTestEmail.mockResolvedValue({ kind: 'sent', sentTo: 'a@b.co', sender: 's@x.dev' })
+    it('announces that the invite email was not sent', async () => {
+      admin.sendInvite.mockResolvedValue({
+        kind: 'sent',
+        request: { ...rows[0], status: 'invited' },
+        inviteLink: 'https://app.test/l',
+        emailSent: false,
+      })
       const { user } = await setup()
-      await user.click(screen.getByRole('button', { name: 'Send test email' }))
-      expect(await screen.findByText('Test email sent to a@b.co from s@x.dev.')).toBeInTheDocument()
+      const announcer = screen.getByRole('status')
+      await user.click(screen.getByRole('button', { name: 'Send invite' }))
+      await waitFor(() => expect(announcer).toHaveTextContent('The email was not sent'))
+      expect(screen.getAllByRole('status')).toEqual([announcer])
     })
 
-    it('shows the wait message when rate-limited', async () => {
-      admin.sendTestEmail.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 60 })
+    it.each([
+      ['rejects', { writeText: () => Promise.reject(new Error('denied')) }],
+      ['is missing', undefined],
+    ])('selects the link and shows the fallback when the clipboard %s', async (_, clipboard) => {
+      admin.sendInvite.mockResolvedValue({
+        kind: 'sent',
+        request: { ...rows[0], status: 'invited' },
+        inviteLink: 'https://app.test/l',
+        emailSent: true,
+      })
       const { user } = await setup()
-      await user.click(screen.getByRole('button', { name: 'Send test email' }))
-      expect(await screen.findByText(/Try again in about a minute/)).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    })
-
-    it('renders an alert when the email fails', async () => {
-      admin.sendTestEmail.mockResolvedValue({ kind: 'email-failed', message: 'Email could not be sent' })
-      const { user } = await setup()
-      await user.click(screen.getByRole('button', { name: 'Send test email' }))
-      expect(await screen.findByRole('alert')).toHaveTextContent('Test email failed: Email could not be sent')
-    })
-
-    it('session expiry calls onSessionExpired', async () => {
-      admin.sendTestEmail.mockResolvedValue({ kind: 'session-expired' })
-      const { user, props } = await setup()
-      await user.click(screen.getByRole('button', { name: 'Send test email' }))
-      await waitFor(() => expect(props.onSessionExpired).toHaveBeenCalled())
-    })
-
-    it('is hidden when the list load is forbidden', async () => {
-      admin.listInviteRequests.mockResolvedValue({ kind: 'forbidden' })
-      render(<AccessRequestsPanel onClose={vi.fn()} onSessionExpired={vi.fn()} />)
-      await screen.findByRole('dialog')
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Send test email' })).not.toBeInTheDocument())
+      Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
+      await user.click(screen.getByRole('button', { name: 'Send invite' }))
+      const input = await screen.findByLabelText<HTMLInputElement>(
+        'Invite link for ann@example.com',
+      )
+      // focus() is stubbed so onFocus cannot select: only the explicit select() can.
+      const focus = vi.spyOn(input, 'focus').mockImplementation(() => {})
+      await user.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(await screen.findByText(/Could not copy automatically/)).toBeInTheDocument()
+      expect(focus).toHaveBeenCalled()
+      expect(input.selectionStart).toBe(0)
+      expect(input.selectionEnd).toBe(input.value.length)
     })
   })
 })

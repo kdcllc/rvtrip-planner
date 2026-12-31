@@ -5,7 +5,7 @@ import {
   getDateMarkersForRange,
   getStopDatePosition,
   formatDateRange,
-} from '../../utils/date'
+} from '../../domain/trip/date'
 import './TripTimeline.css'
 
 type TripTimelineProps = {
@@ -139,7 +139,7 @@ export function TripTimeline({
       '(prefers-reduced-motion: reduce)'
     ).matches
     container.scrollTo({ left, behavior: reduceMotion ? 'auto' : 'smooth' })
-  }, [currentStopId])
+  }, [currentStopId, timelineData])
 
   if (!timelineData) {
     return actions ? <div className="trip-timeline-actions">{actions}</div> : null

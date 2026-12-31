@@ -7,23 +7,34 @@ import {
   buildStopPrices,
   planFuelPriceRequests,
   summariseBasis,
-  type FuelPriceResponse,
+  type FuelPriceSeries,
 } from '../../domain/gas/travelPrices'
 import { useVehicleSettingsContext } from '../../hooks/useVehicleSettings'
 import { useVehicleProfileSync } from '../../hooks/useVehicleProfileSync'
 import { gasPriceService } from '../../services/gas/gasPriceService'
 import { loadFuelPrices } from '../../services/gas/fuelPriceClient'
-import { calculateStopCostsWithPrices } from '../../utils/costCalculation'
+import { calculateStopCostsWithPrices } from '../../domain/trip/costCalculation'
 import type { useTripsPersistence } from './useTripsPersistence'
+import type { GetFuelPricesResponse } from '../../types/api'
+
+// Compile-time check: the API contract response must satisfy the domain input type.
+void (({} as GetFuelPricesResponse) satisfies FuelPriceSeries)
 
 type Params = {
   currentTrip: Trip | null | undefined
   currentStops: TripStop[]
   setTripsState: ReturnType<typeof useTripsPersistence>['setTripsState']
+  /** When false, recalculated fuel costs are never written into the trip. */
+  persistDerived?: boolean
 }
 
-export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }: Params) {
-  const { garage, debouncedGarage } = useVehicleSettingsContext()
+export function useTripFuelPricing({
+  currentTrip,
+  currentStops,
+  setTripsState,
+  persistDerived = true,
+}: Params) {
+  const { garage, debouncedGarage, profileSyncStatus } = useVehicleSettingsContext()
   useVehicleProfileSync()
   const [gasPriceByState, setGasPriceByState] = useState<
     Record<string, GasPriceLookupResult>
@@ -31,7 +42,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
   const gasPriceInFlight = useRef<Set<string>>(new Set())
   const fuelPriceInFlight = useRef<Set<string>>(new Set())
   const [fuelPriceResults, setFuelPriceResults] = useState<
-    Record<string, Pick<FuelPriceResponse, 'points' | 'latest'>>
+    Record<string, Pick<FuelPriceSeries, 'points' | 'latest'>>
   >({})
 
   const currentTripVehicleId = currentTrip?.vehicleId
@@ -111,7 +122,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
       if (fuelPriceInFlight.current.has(key)) continue
       fuelPriceInFlight.current.add(key)
 
-      const store = (value: Pick<FuelPriceResponse, 'points' | 'latest'>) =>
+      const store = (value: Pick<FuelPriceSeries, 'points' | 'latest'>) =>
         setFuelPriceResults((prev) => ({ ...prev, [key]: value }))
 
       loadFuelPrices(request.area, request.product, request.from, request.to)
@@ -127,7 +138,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
   }, [plannedFuelRequests])
 
   const fuelPriceResponses = useMemo(() => {
-    const responses: FuelPriceResponse[] = []
+    const responses: FuelPriceSeries[] = []
     for (const request of plannedFuelRequests) {
       const loaded = fuelPriceResults[`${request.area}|${request.product}|${request.from}|${request.to}`]
       if (loaded) responses.push({ area: request.area, product: request.product, ...loaded })
@@ -139,6 +150,16 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
     () => buildStopPrices(currentStops, startState, fuelType, fuelPriceResponses, fallbackGasPrice),
     [currentStops, startState, fuelType, fuelPriceResponses, fallbackGasPrice]
   )
+
+  // Costs from a partial set of inputs (fallback price before the weekly one, default
+  // vehicle before the server garage) would be written and then written back: a save on load.
+  const pricingSettled =
+    profileSyncStatus !== 'loading' &&
+    garage === debouncedGarage &&
+    (!startState || startState in gasPriceByState) &&
+    plannedFuelRequests.every(
+      (r) => `${r.area}|${r.product}|${r.from}|${r.to}` in fuelPriceResults
+    )
 
   const fuelPriceBasis = useMemo(() => summariseBasis(stopPrices), [stopPrices])
   const fuelPriceBasisLabel = useMemo(() => {
@@ -155,21 +176,27 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
 
   // Recalculate fuel costs when stops, MPG, fuel type or prices change
   useEffect(() => {
-    if (!currentTrip || stopPrices.size === 0) {
+    if (!persistDerived || !pricingSettled || !currentTrip) {
       return
     }
 
     // Calculate costs for all stops
-    const updatedStops = calculateStopCostsWithPrices(
-      currentTrip.stops,
-      tripVehicleMpg,
-      stopPrices
-    )
+    // With no price at all, only a blank distance invalidates its stored estimate.
+    const updatedStops =
+      stopPrices.size > 0
+        ? calculateStopCostsWithPrices(currentTrip.stops, tripVehicleMpg, stopPrices)
+        : currentTrip.stops.map((stop) =>
+            stop.distanceFromPreviousMeters == null
+              ? { ...stop, estimatedFuelCost: undefined }
+              : stop
+          )
 
-    // Only update if costs actually changed
+    // Only update if costs actually changed (compared in cents)
+    const toCents = (cost: number | undefined) =>
+      cost == null ? null : Math.round(cost * 100)
     const costChanged = updatedStops.some((stop, idx) => {
       const original = currentTrip.stops[idx]
-      return stop.estimatedFuelCost !== original?.estimatedFuelCost
+      return toCents(stop.estimatedFuelCost) !== toCents(original?.estimatedFuelCost)
     })
 
     if (!costChanged) {
@@ -195,7 +222,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
         trips: updatedTrips,
       }
     })
-  }, [stopPrices, currentTrip, tripVehicleMpg, setTripsState])
+  }, [persistDerived, pricingSettled, stopPrices, currentTrip, tripVehicleMpg, setTripsState])
 
   return {
     garage,

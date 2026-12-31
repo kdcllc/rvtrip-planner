@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   createInvite,
   declineInvite,
   listInviteRequests,
   sendInvite,
-  sendTestEmail,
 } from '../../services/admin/adminClient'
 import type { InviteActionResult, InviteSentResult } from '../../services/admin/adminClient'
 import type { AdminInviteRequest, InviteRequestStatus } from '../../types/api'
 import './AccessRequestsPanel.css'
 
 interface AccessRequestsPanelProps {
-  onClose: () => void
   onSessionExpired: () => void
 }
 
@@ -27,7 +26,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'registered', label: 'Registered' },
 ]
 
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 const ADMINS_ONLY = 'Admins only. Your account does not have access to this panel.'
 
 const formatDate = (iso: string | null): string => {
@@ -36,21 +34,44 @@ const formatDate = (iso: string | null): string => {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString()
 }
 
+// Two spans keep the headline findable on its own while the whole message is still read out.
+const inviteAnnouncement = (email: string, emailSent: boolean): ReactNode => (
+  <>
+    <span>{emailSent ? `Invite sent to ${email}` : `Invite link created for ${email}`}</span>{' '}
+    <span>
+      {emailSent
+        ? 'You can also copy the link, shown only once.'
+        : 'The email was not sent, so send the link yourself.'}
+    </span>
+  </>
+)
+
 interface InviteLinkInfo {
   email: string
   link: string
   emailSent: boolean
 }
 
-function InviteLinkPanel({ info, onDone }: { info: InviteLinkInfo; onDone: () => void }) {
+interface InviteLinkPanelProps {
+  info: InviteLinkInfo
+  onDone: () => void
+  announce: (message: string) => void
+}
+
+function InviteLinkPanel({ info, onDone, announce }: InviteLinkPanelProps) {
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(info.link)
       setCopied(true)
+      setCopyFailed(false)
     } catch {
+      inputRef.current?.focus()
       inputRef.current?.select()
+      setCopyFailed(true)
+      announce('Copy failed. The invite link is selected; copy it manually.')
     }
   }
   return (
@@ -76,69 +97,16 @@ function InviteLinkPanel({ info, onDone }: { info: InviteLinkInfo; onDone: () =>
           Done
         </button>
       </div>
+      {copyFailed && (
+        <p className="access-link-message">
+          Could not copy automatically. The link is selected, so copy it yourself.
+        </p>
+      )}
     </div>
   )
 }
 
-function EmailDeliverySection({ onSessionExpired }: { onSessionExpired: () => void }) {
-  const [sending, setSending] = useState(false)
-  const [info, setInfo] = useState('')
-  const [error, setError] = useState('')
-  const send = async () => {
-    if (sending) return
-    setSending(true)
-    setInfo('')
-    setError('')
-    const result = await sendTestEmail()
-    setSending(false)
-    switch (result.kind) {
-      case 'sent':
-        setInfo(`Test email sent to ${result.sentTo} from ${result.sender}.`)
-        break
-      case 'rate-limited':
-        setInfo('A test email was just sent. Try again in about a minute.')
-        break
-      case 'email-failed':
-        setError(`Test email failed: ${result.message}`)
-        break
-      case 'session-expired':
-        onSessionExpired()
-        break
-      case 'forbidden':
-        setError(ADMINS_ONLY)
-        break
-      case 'conflict':
-        setError(`Conflict: ${result.message}`)
-        break
-      case 'database-waking':
-        setError('The database is waking up. Try again in a moment.')
-        break
-      default:
-        setError(result.message)
-    }
-  }
-  return (
-    <section className="access-email-section" aria-labelledby="access-email-title">
-      <h3 id="access-email-title">Email delivery</h3>
-      <p className="access-muted access-email-help">Sends a test email to your own address.</p>
-      <button type="button" className="ghost" disabled={sending} onClick={() => void send()}>
-        {sending ? 'Sending…' : 'Send test email'}
-      </button>
-      {info && (
-        <p className="access-email-result" role="status" aria-live="polite">
-          {info}
-        </p>
-      )}
-      {error && (
-        <p className="access-row-error access-email-result" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  )
-}
-
-export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequestsPanelProps) {
+export function AccessRequestsPanel({ onSessionExpired }: AccessRequestsPanelProps) {
   const [requests, setRequests] = useState<AdminInviteRequest[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [loadError, setLoadError] = useState('')
@@ -146,27 +114,19 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState<ReactNode>('')
   const [inviteLink, setInviteLink] = useState<InviteLinkInfo | null>(null)
   const [formEmail, setFormEmail] = useState('')
   const [formName, setFormName] = useState('')
   const [formError, setFormError] = useState('')
   const [inviting, setInviting] = useState(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusWithinRef = useRef(false)
   const onSessionExpiredRef = useRef(onSessionExpired)
-  const onCloseRef = useRef(onClose)
+  const formErrorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     onSessionExpiredRef.current = onSessionExpired
-    onCloseRef.current = onClose
-  }, [onSessionExpired, onClose])
-
-  // Focus management: move focus in on open, restore on close.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    closeRef.current?.focus()
-    return () => previous?.focus?.()
-  }, [])
+  }, [onSessionExpired])
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -220,9 +180,7 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
       case 'sent':
         setRequests((prev) => prev.map((r) => (r.id === result.request.id ? result.request : r)))
         setInviteLink({ email: req.email, link: result.inviteLink, emailSent: result.emailSent })
-        setAnnouncement(
-          result.emailSent ? `Invite sent to ${req.email}` : `Invite link created for ${req.email}`
-        )
+        setAnnouncement(inviteAnnouncement(req.email, result.emailSent))
         break
       case 'session-expired':
         onSessionExpiredRef.current()
@@ -241,16 +199,22 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
     }
   }
 
+  const failForm = (message: string) => {
+    flushSync(() => setFormError(message))
+    formErrorRef.current?.focus()
+  }
+
   const submitInvite = async (e: FormEvent) => {
     e.preventDefault()
     if (inviting) return
     const email = formEmail.trim()
     if (!email || !email.includes('@')) {
-      setFormError('Enter a valid email address')
+      failForm('Enter a valid email address')
       return
     }
     setFormError('')
     setInviting(true)
+    setAnnouncement('')
     const name = formName.trim()
     const result = await createInvite(name ? { email, name } : { email })
     setInviting(false)
@@ -264,60 +228,29 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
             : [result.request, ...prev]
         )
         setInviteLink({ email, link: result.inviteLink, emailSent: result.emailSent })
-        setAnnouncement(
-          result.emailSent ? `Invite sent to ${email}` : `Invite link created for ${email}`
-        )
+        setAnnouncement(inviteAnnouncement(email, result.emailSent))
         break
       case 'session-expired':
         onSessionExpiredRef.current()
         break
       case 'forbidden':
-        setFormError(ADMINS_ONLY)
+        failForm(ADMINS_ONLY)
         break
       case 'conflict':
-        setFormError(`${email} already has an account.`)
+        failForm(`${email} already has an account.`)
         break
       case 'database-waking':
-        setFormError('The database is waking up. Try again in a moment.')
+        failForm('The database is waking up. Try again in a moment.')
         break
       default:
-        setFormError(result.message)
+        failForm(result.message)
     }
   }
 
-  // Escape and Tab trap live on document so they work even when focus has fallen to body.
+  // If a re-render removed the focused control, keep focus in this section.
   useEffect(() => {
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCloseRef.current()
-        return
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-        if (items.length === 0) return
-        const first = items[0]
-        const last = items[items.length - 1]
-        const active = document.activeElement
-        if (!dialogRef.current.contains(active)) {
-          e.preventDefault()
-          first.focus()
-        } else if (e.shiftKey && active === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  // If a re-render removed the focused control (e.g. Decline -> confirm), keep focus in the dialog.
-  useEffect(() => {
-    if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
-      closeRef.current?.focus()
+    if (focusWithinRef.current && document.activeElement === document.body) {
+      headingRef.current?.focus()
     }
   }, [confirmId, busyIds, requests, loadState, inviteLink])
 
@@ -330,12 +263,22 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
     const busy = busyIds.has(req.id)
     if (confirmId === req.id) {
       return (
-        <span className="access-confirm" role="group" aria-label={`Confirm decline for ${req.email}`}>
+        <span
+          className="access-confirm"
+          role="group"
+          aria-label={`Confirm decline for ${req.email}`}
+          data-inline-prompt=""
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            setConfirmId(null)
+          }}
+        >
           Decline?{' '}
           <button type="button" className="ghost" onClick={() => void runAction(req, 'decline')}>
             Yes
           </button>
-          <button type="button" className="ghost" onClick={() => setConfirmId(null)}>
+          <button type="button" className="ghost" autoFocus onClick={() => setConfirmId(null)}>
             No
           </button>
         </span>
@@ -346,8 +289,10 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
         <button
           type="button"
           className="ghost"
-          disabled={busy}
-          onClick={() => void runAction(req, 'invite')}
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) void runAction(req, 'invite')
+          }}
         >
           {req.status === 'invited' ? 'Resend' : 'Send invite'}
         </button>
@@ -355,8 +300,10 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           <button
             type="button"
             className="ghost"
-            disabled={busy}
-            onClick={() => setConfirmId(req.id)}
+            aria-disabled={busy}
+            onClick={() => {
+              if (!busy) setConfirmId(req.id)
+            }}
           >
             Decline
           </button>
@@ -374,7 +321,8 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           type="email"
           required
           value={formEmail}
-          disabled={inviting}
+          readOnly={inviting}
+          aria-disabled={inviting}
           aria-invalid={formError ? true : undefined}
           aria-describedby={formError ? 'access-invite-error' : undefined}
           onChange={(e) => setFormEmail(e.target.value)}
@@ -386,15 +334,16 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
           id="access-invite-name"
           type="text"
           value={formName}
-          disabled={inviting}
+          readOnly={inviting}
+          aria-disabled={inviting}
           onChange={(e) => setFormName(e.target.value)}
         />
       </div>
-      <button type="submit" disabled={inviting}>
+      <button type="submit" aria-disabled={inviting}>
         {inviting ? 'Inviting…' : 'Invite'}
       </button>
       {formError && (
-        <p id="access-invite-error" className="access-row-error access-form-error" role="alert">
+        <p ref={formErrorRef} tabIndex={-1} id="access-invite-error" className="access-row-error access-form-error" role="alert">
           {formError}
         </p>
       )}
@@ -492,30 +441,35 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   }
 
   return (
-    <div className="access-backdrop">
-      <div
-        ref={dialogRef}
-        className="access-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="access-requests-title"
-      >
-        <header className="access-header">
-          <h2 id="access-requests-title">Access requests</h2>
-          <button ref={closeRef} type="button" className="ghost" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        <div role="status" aria-live="polite" className="access-sr-only">
-          {announcement}
-        </div>
-        {loadState !== 'forbidden' && renderInviteForm()}
-        {inviteLink && (
-          <InviteLinkPanel key={inviteLink.link} info={inviteLink} onDone={() => setInviteLink(null)} />
-        )}
-        {loadState !== 'forbidden' && <EmailDeliverySection onSessionExpired={onSessionExpired} />}
-        {renderBody()}
+    <section
+      className="access-section"
+      aria-labelledby="access-requests-title"
+      onFocus={() => {
+        focusWithinRef.current = true
+      }}
+      onBlur={(e) => {
+        // A removed control blurs with no next target; only a real move elsewhere counts as leaving.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          focusWithinRef.current = false
+        }
+      }}
+    >
+      <h2 id="access-requests-title" ref={headingRef} tabIndex={-1}>
+        Access requests
+      </h2>
+      <div role="status" aria-live="polite" className="access-sr-only">
+        {announcement}
       </div>
-    </div>
+      {loadState !== 'forbidden' && renderInviteForm()}
+      {inviteLink && (
+        <InviteLinkPanel
+          key={inviteLink.link}
+          info={inviteLink}
+          onDone={() => setInviteLink(null)}
+          announce={setAnnouncement}
+        />
+      )}
+      {renderBody()}
+    </section>
   )
 }

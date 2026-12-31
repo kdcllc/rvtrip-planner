@@ -100,4 +100,27 @@ describe('useTripActions', () => {
     expect(view.ids()).toEqual(['t1', 't2'])
     expect(view.resetFocus).not.toHaveBeenCalled()
   })
+
+  it('marks imported trips saved only after queueing the state update', async () => {
+    const order: string[] = []
+    const markSaved = vi.fn(() => void order.push('refs'))
+    const { result } = renderHook(() =>
+      useTripActions({
+        setTripsState: () => void order.push('state'),
+        recordTripDelete: vi.fn(),
+        importIntoAccount: async () => ({
+          ok: true as const,
+          added: [trip('t3')],
+          skippedCount: 0,
+          markSaved,
+        }),
+        resetFocus: vi.fn(),
+        resetWeather: vi.fn(),
+        setImportError: vi.fn(),
+        setImportStatus: vi.fn(),
+      }),
+    )
+    await act(() => result.current.handleImportTrips([]))
+    expect(order).toEqual(['state', 'refs'])
+  })
 })

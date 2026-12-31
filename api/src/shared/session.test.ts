@@ -59,6 +59,17 @@ describe('validateSession', () => {
       delete process.env.ADMIN_EMAILS
     }
   })
+  it('returns null for a disabled or deleted account (filtered in the users join)', async () => {
+    // Fake: the account is disabled and deleted, so only a query filtering on each column hides it.
+    for (const column of ['disabled_at', 'deleted_at']) {
+      q.mockImplementation(async (text: string) => ({
+        recordset: text.includes(`u.${column} IS NULL`)
+          ? []
+          : [{ id: 'u1', email: 'a@b.c', expires_at: new Date(Date.now() + 60000) }],
+      }))
+      expect(await validateSession(reqWith('session=tok'))).toBeNull()
+    }
+  })
   it('rejects an expired session', async () => {
     q.mockResolvedValueOnce({
       recordset: [{ id: 'u1', email: 'a@b.c', expires_at: new Date(Date.now() - 1000) }],

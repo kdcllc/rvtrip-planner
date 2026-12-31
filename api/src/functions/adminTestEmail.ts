@@ -21,6 +21,12 @@ export function __setNow(fn?: () => number): void {
   lastSent.clear()
 }
 
+export function isApiUser(value: unknown): value is ApiUser {
+  if (typeof value !== 'object' || value === null) return false
+  const user = value as Record<string, unknown>
+  return typeof user.id === 'string' && typeof user.email === 'string' && typeof user.isAdmin === 'boolean'
+}
+
 function release(key: string, previous: number | undefined): void {
   if (previous === undefined) lastSent.delete(key)
   else lastSent.set(key, previous)
@@ -32,9 +38,11 @@ async function sendTest(req: HttpRequest): Promise<HttpResponseInit> {
   try {
     const denied = csrfGuard(req)
     if (denied) return denied
-    const result0 = await requireAdmin(req)
-    if ('status' in result0) return result0
-    const admin = result0 as ApiUser
+    const admin = await requireAdmin(req)
+    if (!isApiUser(admin)) {
+      const isResponse = typeof admin === 'object' && admin !== null && 'status' in admin
+      return isResponse ? admin : error(401, 'Unauthorized')
+    }
 
     key = admin.email.toLowerCase()
     const now = clock()

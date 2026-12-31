@@ -32,6 +32,27 @@ function hashIp(ip: string): string {
   return createHash('sha256').update(ip + requireSetting('SESSION_SECRET')).digest('hex')
 }
 
+type Notification = Parameters<typeof sendInviteRequestNotification>[1]
+
+// Never rejects: failures are logged, since nothing awaits this.
+// Fire-and-forget: a notification still in flight is lost if the instance is recycled; the request row is kept.
+async function notifyAdmins(request: Notification): Promise<void> {
+  try {
+    await Promise.all(
+      getAdminEmails().map(async (admin) => {
+        try {
+          const result = await sendInviteRequestNotification(admin, request)
+          if (!result.ok) console.error('invite request notification failed', { retryable: result.retryable })
+        } catch {
+          console.error('invite request notification failed')
+        }
+      }),
+    )
+  } catch {
+    console.error('invite request notification failed')
+  }
+}
+
 export async function inviteRequests(req: HttpRequest): Promise<HttpResponseInit> {
   try {
     const denied = csrfGuard(req)
@@ -90,14 +111,9 @@ export async function inviteRequests(req: HttpRequest): Promise<HttpResponseInit
       throw err
     }
 
-    for (const admin of getAdminEmails()) {
-      try {
-        const result = await sendInviteRequestNotification(admin, { name, email, note: note === '' ? null : note })
-        if (!result.ok) console.error('invite request notification failed', { retryable: result.retryable })
-      } catch {
-        console.error('invite request notification failed')
-      }
-    }
+    // Not awaited, so a new email does not answer later than a known one for the length of the sends.
+    // What remains: a new email costs one extra INSERT, which stays awaited so a failure is reported.
+    void notifyAdmins({ name, email, note: note === '' ? null : note })
     return json({ ok: true })
   } catch (err) {
     return fromException(err)

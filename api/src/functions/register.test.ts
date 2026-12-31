@@ -24,7 +24,6 @@ import { hashInviteCode } from '../shared/inviteCodes'
 import { register } from './register'
 
 process.env.APP_BASE_URL = 'https://app.example.com'
-process.env.INVITE_CODE = 'let-me-in'
 
 function mkReq(body: unknown, opts: { csrf?: boolean } = {}) {
   const csrf = opts.csrf ?? true
@@ -40,7 +39,7 @@ function mkReq(body: unknown, opts: { csrf?: boolean } = {}) {
     },
   } as never
 }
-const good = { email: 'Me@Example.com', password: 'a-long-enough-password', inviteCode: 'let-me-in' }
+const good = { email: 'Me@Example.com', password: 'a-long-enough-password', inviteCode: 'valid-single-use-code' }
 
 beforeEach(() => {
   h.query.mockReset()
@@ -62,6 +61,27 @@ describe('POST /api/register', () => {
     const res = await register(mkReq({ ...good, inviteCode: 'wrong' }))
     expect(res.status).toBe(403)
     expect(res.cookies).toBeUndefined()
+  })
+
+  it('the former shared INVITE_CODE value is rejected like any unknown code', async () => {
+    const saved = process.env.INVITE_CODE
+    process.env.INVITE_CODE = 'let-me-in'
+    try {
+      h.query.mockResolvedValue({ recordset: [{ id: null }] })
+      const unknown = await register(mkReq({ ...good, inviteCode: 'wrong' }))
+      h.query.mockClear()
+      const res = await register(mkReq({ ...good, inviteCode: 'let-me-in' }))
+      expect(res.status).toBe(403)
+      expect(res.jsonBody).toEqual(unknown.jsonBody)
+      expect(res.cookies).toBeUndefined()
+      expect(h.query).toHaveBeenCalledTimes(1)
+      const [text, params] = h.query.mock.calls[0]
+      expect(text).toContain('BEGIN TRAN')
+      expect(params.codeHash.value).toBe(hashInviteCode('let-me-in'))
+    } finally {
+      if (saved === undefined) delete process.env.INVITE_CODE
+      else process.env.INVITE_CODE = saved
+    }
   })
 
   it('single-use code: one atomic batch, only the hash is sent, 201 with isAdmin', async () => {
@@ -116,6 +136,19 @@ describe('POST /api/register', () => {
     expect(res.status).toBe(400)
     expect(JSON.stringify(res.jsonBody)).not.toMatch(/exist|already|duplicate/i)
     expect(res.cookies).toBeUndefined()
+  })
+
+  // Disabled and soft-deleted rows stay in dbo.users, so the unique email raises 2627 and
+  // XACT_ABORT rolls the code consumption back: one batch, no follow-up statement.
+  it('email of a disabled or deleted account: answers like any registered email, code untouched', async () => {
+    h.query.mockRejectedValue(Object.assign(new Error('dup'), { number: 2627 }))
+    const res = await register(mkReq(good))
+    expect(res.status).toBe(400)
+    expect(res.jsonBody).toEqual({ error: 'Unable to complete registration' })
+    expect(h.query).toHaveBeenCalledTimes(1)
+    const [text] = h.query.mock.calls[0]
+    expect(text).toMatch(/^SET XACT_ABORT ON;\s*BEGIN TRAN;/)
+    expect(text).not.toMatch(/disabled_at|deleted_at/)
   })
 
   it('40613: 503 with Retry-After, single attempt', async () => {

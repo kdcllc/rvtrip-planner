@@ -1,4 +1,4 @@
-import type { TripStop } from '../domain/trip/types'
+import type { TripStop } from './types'
 
 /**
  * Calculate fuel cost between two points
@@ -83,25 +83,6 @@ export const calculateNights = (startDate: string, endDate: string): number => {
   } catch {
     return 0
   }
-}
-
-/**
- * Update stops with estimated fuel costs
- * Requires distances and gas price to already be available
- */
-export const calculateStopCosts = (
-  stops: TripStop[],
-  mpg: number,
-  gasPricePerGallon: number
-): TripStop[] => {
-  return stops.map((stop) => ({
-    ...stop,
-    estimatedFuelCost: calculateFuelCost(
-      stop.distanceFromPreviousMeters,
-      mpg,
-      gasPricePerGallon
-    ),
-  }))
 }
 
 /**

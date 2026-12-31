@@ -6,7 +6,7 @@ export type GeocodingResult = {
   location: { lat: number; lng: number }
 }
 
-export type GeocodingProvider = {
+type GeocodingProvider = {
   id: string
   geocode: (address: string) => Promise<GeocodingResult | null>
 }
@@ -94,7 +94,7 @@ const shouldUseFallback = (error: unknown, response?: Response): boolean => {
   return true
 }
 
-export const createOpenSourceGeocodingProvider = (): GeocodingProvider => {
+const createOpenSourceGeocodingProvider = (): GeocodingProvider => {
   return {
     id: 'open-source-geocoding',
     geocode: async (address: string): Promise<GeocodingResult | null> => {

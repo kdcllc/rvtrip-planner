@@ -4,6 +4,7 @@
 import { app } from '@azure/functions'
 import type { HttpRequest, HttpResponseInit } from '@azure/functions'
 import { requireAdmin } from '../shared/admin'
+import { requireSetting } from '../shared/config'
 import { query, sql } from '../shared/db'
 import { buildInviteLink, sendInviteEmail } from '../shared/email'
 import { csrfGuard, error, fromException, json } from '../shared/http'
@@ -81,6 +82,7 @@ async function findRequestByEmail(email: string): Promise<Row | undefined> {
 
 // Shared by createInvite and sendInvite. An email failure keeps the code valid: the admin gets the link.
 async function issueAndSend(row: Row): Promise<HttpResponseInit> {
+  requireSetting('APP_BASE_URL') // the link needs it: fail before a code exists
   const { code, expiresAt } = await issueInviteCode(row.id)
   const inviteLink = buildInviteLink(code)
   const sent = await sendInviteEmail(row.email, row.name, inviteLink, expiresAt)
@@ -114,7 +116,8 @@ export async function createInvite(req: HttpRequest): Promise<HttpResponseInit> 
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) return error(400, 'Invalid email address')
-    if (body.name !== undefined && body.name !== null && typeof body.name !== 'string') return error(400, 'Invalid name')
+    if (body.name === null) return error(400, 'Invalid name', 'INVALID_BODY')
+    if (body.name !== undefined && typeof body.name !== 'string') return error(400, 'Invalid name')
     const given = typeof body.name === 'string' ? body.name.trim() : ''
     if (given.length > MAX_NAME_LENGTH) return error(400, 'Invalid name')
     const name = given || email.slice(0, email.indexOf('@')).slice(0, MAX_NAME_LENGTH)
@@ -124,6 +127,7 @@ export async function createInvite(req: HttpRequest): Promise<HttpResponseInit> 
     })
     if (user.recordset.length > 0) return error(409, 'Already registered')
 
+    requireSetting('APP_BASE_URL') // fail before anything is inserted
     let row = await findRequestByEmail(email)
     if (!row) {
       try {

@@ -17,8 +17,6 @@ param acsSenderAddress string
 param sqlAdminPassword string
 @secure()
 param sessionSecret string
-@secure()
-param inviteCode string
 
 param adminEmails string
 
@@ -42,7 +40,6 @@ resource appSettings 'Microsoft.Web/staticSites/config@2023-01-01' = {
     SESSION_SECRET: sessionSecret
     ACS_CONNECTION_STRING: acs.listKeys().primaryConnectionString
     APP_BASE_URL: appBaseUrl
-    INVITE_CODE: inviteCode
     ACS_SENDER_ADDRESS: acsSenderAddress
     ADMIN_EMAILS: adminEmails
   }, empty(eiaApiKey) ? {} : { EIA_API_KEY: eiaApiKey })

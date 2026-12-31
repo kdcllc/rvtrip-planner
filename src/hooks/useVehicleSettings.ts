@@ -23,8 +23,6 @@ import { VEHICLES_MAX, type VehicleGarage, type VehicleProfile } from '../types/
 const VEHICLE_SETTINGS_KEY = 'trip-planner:vehicleSettings'
 const VEHICLE_GARAGE_KEY = 'trip-planner:vehicleGarage'
 
-export type VehicleSettings = VehicleProfile
-
 export type ProfileSyncStatus = 'local' | 'loading' | 'synced' | 'error'
 
 export type VehicleSettingsContextValue = {

@@ -7,6 +7,7 @@ import type { HttpRequest, HttpResponseInit } from '@azure/functions'
 import { getEiaApiKey } from '../shared/config'
 import { DatabaseUnavailableError, query, sql } from '../shared/db'
 import { EIA_ALLOWED_AREAS, EIA_ALLOWED_PRODUCTS, fetchEiaLatest, fetchEiaWeekly } from '../shared/eia'
+import { STALE_AFTER_MS } from '../shared/fuelPriceFreshness'
 import { error, fromException, json } from '../shared/http'
 import { validateSession } from '../shared/session'
 import { FUEL_PRICE_MAX_RANGE_DAYS } from '../shared/types'
@@ -14,7 +15,6 @@ import type { FuelPricePoint, GetFuelPricesResponse } from '../shared/types'
 
 const DAY_MS = 86_400_000
 const EARLIEST_WEEK = '1990-08-20'
-const STALE_AFTER_MS = 24 * 60 * 60 * 1000
 const WEEK_FORMAT = /^\d{4}-\d{2}-\d{2}$/
 
 /** area|product -> first week EIA actually has, recorded when a fetch starts later than asked. */

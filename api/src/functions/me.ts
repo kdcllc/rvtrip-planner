@@ -1,7 +1,7 @@
 // GET /api/me: the current user (id, email, isAdmin) or 401.
 import { app } from '@azure/functions'
 import type { HttpRequest, HttpResponseInit } from '@azure/functions'
-import { isAdminEmail } from '../shared/admin'
+import { isAdminEmail } from '../shared/adminEmails'
 import { error, fromException, json } from '../shared/http'
 import { validateSession } from '../shared/session'
 import type { MeResponse } from '../shared/types'

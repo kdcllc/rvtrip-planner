@@ -15,6 +15,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // A negative-offset zone, so tests catch dates parsed as UTC on any runner.
+    env: { TZ: 'America/New_York' },
     setupFiles: ['./vitest.setup.ts'],
     exclude: [...configDefaults.exclude, 'api/**'],
   },

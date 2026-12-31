@@ -58,7 +58,7 @@ vi.mock('../shared/email', async () => {
 import { createInvite, declineInvite, listInviteRequests, sendInvite } from '../functions/adminInviteRequests'
 import { inviteRequests } from '../functions/inviteRequests'
 import { register } from '../functions/register'
-import { getTrips, putTrip } from '../functions/trips'
+import { deleteTrip, getTrips, putTrip } from '../functions/trips'
 import { hashInviteCode } from '../shared/inviteCodes'
 
 const users = () => h.users as Map<string, User>
@@ -77,7 +77,8 @@ function installFakeDb() {
       const id = `user-${h.nextId++}`
       users().set(id, { id, email: v('email') as string, password_hash: v('passwordHash') as string })
       c.used_at = new Date()
-      reqs().get(c.request_id)!.status = 'registered'
+      const request = reqs().get(c.request_id)
+      if (request) request.status = 'registered'
       return rs([{ id }])
     }
     if (/^SET XACT_ABORT ON;\s*BEGIN TRAN;\s*UPDATE dbo\.invite_codes/.test(text)) {
@@ -166,24 +167,32 @@ function installFakeDb() {
     const tk = () => `${v('userId')}|${v('tripId')}`
     if (/^SELECT trip_id, data, version FROM dbo\.user_trips/.test(text)) {
       const prefix = `${v('userId')}|`
-      return rs([...h.trips].filter(([k]) => k.startsWith(prefix)).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
+      return rs([...h.trips].filter(([k, r]) => k.startsWith(prefix) && !(r as { deleted?: boolean }).deleted).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
     }
     if (/^SELECT current_trip_id FROM dbo\.users/.test(text)) return rs([{ current_trip_id: null }])
     if (/^SELECT data, version FROM dbo\.user_trips/.test(text)) {
-      const r = h.trips.get(tk())
-      return rs(r ? [r] : [])
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      return rs(r && !r.deleted ? [r] : [])
     }
-    if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+VALUES/.test(text)) {
-      if (h.trips.has(tk())) throw Object.assign(new Error('duplicate key'), { number: 2627 })
-      h.trips.set(tk(), { data: v('data') as string, version: 1 })
-      return rs([])
+    if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+SELECT [\s\S]*WHERE NOT EXISTS[\s\S]*UPDATE dbo\.user_trips[\s\S]*deleted_at IS NOT NULL/.test(text)) {
+      // rowsAffected is [inserted, revived]; a live row is left alone and reports [0, 0].
+      const r = h.trips.get(tk()) as { data: string; version: number; deleted?: boolean } | undefined
+      const revived = r?.deleted === true
+      if (!r || revived) h.trips.set(tk(), { data: v('data') as string, version: 1 })
+      return { recordset: [], rowsAffected: [r ? 0 : 1, revived ? 1 : 0] }
     }
     if (/^UPDATE dbo\.user_trips\s+SET data/.test(text)) {
       const r = h.trips.get(tk())
-      if (!r || r.version !== v('baseVersion')) return rs([])
+      if (!r || (r as { deleted?: boolean }).deleted || r.version !== v('baseVersion')) return rs([])
       r.version += 1
       r.data = v('data') as string
       return rs([{ version: r.version }])
+    }
+    if (/^UPDATE dbo\.user_trips SET deleted_at = SYSUTCDATETIME\(\)/.test(text)) {
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      const hit = Boolean(r) && !r!.deleted
+      if (hit) r!.deleted = true
+      return { recordset: [], rowsAffected: [hit ? 1 : 0] }
     }
     throw new Error(`fake db: unhandled statement: ${text.slice(0, 60)}`)
   })
@@ -220,12 +229,11 @@ const trip = { id: 't1', name: 'Coast', stops: [{ id: 's1', label: 'Camp' }], cr
 const tripParams = { tripId: 't1' }
 const PASSWORD = 'a long enough password'
 
-const envKeys = ['APP_BASE_URL', 'INVITE_CODE', 'ADMIN_EMAILS', 'SESSION_SECRET'] as const
+const envKeys = ['APP_BASE_URL', 'ADMIN_EMAILS', 'SESSION_SECRET'] as const
 const savedEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]))
 
 beforeEach(() => {
   process.env.APP_BASE_URL = ORIGIN
-  process.env.INVITE_CODE = 'shared-fallback-code'
   process.env.ADMIN_EMAILS = ADMIN
   process.env.SESSION_SECRET = 'test-session-secret'
   for (const m of [h.users, h.sessions, h.trips, h.reqs, h.codes]) m.clear()
@@ -246,9 +254,20 @@ afterEach(() => {
   }
 })
 
+/** Registers with a freshly seeded single-use code, then drops it so tests see only their own codes. */
+async function registerWithCode(jar: Cookies, email: string) {
+  const code = 'seeded-single-use-code'
+  codes().set(hashInviteCode(code), {
+    request_id: 'seeded', expires_at: new Date('2026-04-01T00:00:00Z'), used_at: null, revoked: false,
+  })
+  const res = await register(mkReq('POST', jar, { email, password: PASSWORD, inviteCode: code }))
+  codes().delete(hashInviteCode(code))
+  return res
+}
+
 async function registerAdmin(): Promise<Cookies> {
   const jar = anon()
-  const res = await register(mkReq('POST', jar, { email: ADMIN, password: PASSWORD, inviteCode: 'shared-fallback-code' }))
+  const res = await registerWithCode(jar, ADMIN)
   expect(res.status).toBe(201)
   expect(res.jsonBody).toMatchObject({ user: { email: ADMIN, isAdmin: true } })
   absorb(jar, res)
@@ -320,6 +339,22 @@ describe('request invite -> admin invite -> register -> save trip', () => {
     expect((await getTrips(mkReq('GET', admin))).jsonBody).toEqual({ trips: [], currentTripId: null })
   })
 
+  it('hides a deleted trip from reads and revives its row when the id is created again', async () => {
+    const jar = anon()
+    absorb(jar, await registerWithCode(jar, 'dana@example.com'))
+    await putTrip(mkReq('PUT', jar, { trip, baseVersion: null }, tripParams))
+    await putTrip(mkReq('PUT', jar, { trip, baseVersion: 1 }, tripParams))
+    expect((await deleteTrip(mkReq('DELETE', jar, undefined, tripParams))).status).toBe(200)
+    expect([...h.trips.values()]).toMatchObject([{ version: 2, deleted: true }])
+    expect((await getTrips(mkReq('GET', jar))).jsonBody).toEqual({ trips: [], currentTripId: null })
+    const stale = await putTrip(mkReq('PUT', jar, { trip, baseVersion: 2 }, tripParams))
+    expect(stale).toMatchObject({ status: 409, jsonBody: { current: null } })
+
+    const again = await putTrip(mkReq('PUT', jar, { trip, baseVersion: null }, tripParams))
+    expect(again.jsonBody).toEqual({ version: 1 })
+    expect((await getTrips(mkReq('GET', jar))).jsonBody).toEqual({ trips: [{ trip, version: 1 }], currentTripId: null })
+  })
+
   it('resending an invite revokes the earlier code', async () => {
     await requestInvite()
     const admin = await registerAdmin()
@@ -367,7 +402,7 @@ describe('request invite -> admin invite -> register -> save trip', () => {
   it('createInvite refuses a signed-out caller (401) and a non-admin (403) and sends nothing', async () => {
     expect((await createInvite(mkReq('POST', anon(), { email: 'dana@example.com' }))).status).toBe(401)
     const jar = anon()
-    const reg = await register(mkReq('POST', jar, { email: 'u@example.com', password: PASSWORD, inviteCode: 'shared-fallback-code' }))
+    const reg = await registerWithCode(jar, 'u@example.com')
     expect(reg.status).toBe(201)
     absorb(jar, reg)
     expect((await createInvite(mkReq('POST', jar, { email: 'dana@example.com' }))).status).toBe(403)

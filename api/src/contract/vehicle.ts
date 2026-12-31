@@ -39,19 +39,36 @@ export const VehicleSchema = z.object(
   'each vehicle must be an object',
 )
 
+// The duplicate and default checks also run when a vehicle is invalid, so they read ids defensively.
+const idOf = (vehicle: unknown): unknown => (vehicle as { id?: unknown } | null | undefined)?.id
+const isListLength = (list: unknown): boolean =>
+  Array.isArray(list) && list.length >= 1 && list.length <= VEHICLES_MAX
+
+// Faults are reported in a fixed order: per-vehicle shape, then duplicate ids, then the default vehicle.
 // The length is checked before the elements are.
 const VehicleListSchema = z
   .array(z.unknown(), LIST_MESSAGE)
   .min(1, LIST_MESSAGE)
   .max(VEHICLES_MAX, LIST_MESSAGE)
-  .pipe(z.array(VehicleSchema))
-  .refine((list) => new Set(list.map((v) => v.id)).size === list.length, 'vehicle ids must be unique')
+  .pipe(
+    z.array(VehicleSchema).superRefine(
+      (list, ctx) => {
+        const ids = list.map(idOf).filter((id) => typeof id === 'string')
+        if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'vehicle ids must be unique' })
+      },
+      { when: (payload) => Array.isArray(payload.value) },
+    ),
+  )
 
 export const VehicleGarageSchema = z
   .object({ vehicles: VehicleListSchema, defaultVehicleId: z.string(DEFAULT_MESSAGE) }, GARAGE_MESSAGE)
-  .refine((g) => g.vehicles.some((v) => v.id === g.defaultVehicleId), {
+  .refine((g) => g.vehicles.some((v) => idOf(v) === g.defaultVehicleId), {
     path: ['defaultVehicleId'],
     message: DEFAULT_MESSAGE,
+    when: (payload) => {
+      const g = payload.value as { vehicles?: unknown; defaultVehicleId?: unknown } | null | undefined
+      return isListLength(g?.vehicles) && typeof g?.defaultVehicleId === 'string'
+    },
   })
 
 export const PutVehiclesRequestSchema = z.object({ garage: VehicleGarageSchema }, GARAGE_MESSAGE)

@@ -33,3 +33,21 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+/* Narrow screens: sit at the bottom so the landing header controls stay uncovered. */
+@media (max-width: 640px) {
+  .update-banner {
+    top: auto;
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    max-width: none;
+    justify-content: space-between;
+  }
+
+  .update-banner__button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

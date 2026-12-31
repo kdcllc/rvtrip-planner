@@ -1040,6 +1040,7 @@
 
 .map-canvas {
   position: relative;
+  isolation: isolate;
   min-height: 240px;
   height: 320px;
   width: 100%;

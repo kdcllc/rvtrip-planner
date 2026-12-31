@@ -2,7 +2,7 @@ import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import { createRoot } from 'react-dom/client'
 import type { TripPrintData } from '../../domain/trip/print'
-import { TripPrintLayout } from '../../features/trip/TripPrintLayout'
+import { TripPrintLayout } from './TripPrintLayout'
 import { captureMapAsDataUrl } from '../maps/staticMapCapture'
 
 type PrintOptions = {

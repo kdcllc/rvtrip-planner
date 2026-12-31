@@ -1,7 +1,7 @@
 # Database (SQL Server / Azure SQL)
 
 Schema lives in `db/migrations/*.sql` (T-SQL, idempotent). Tables: `users`, `sessions`,
-`password_reset_tokens`, `trips` (legacy), `user_trips`, `invite_requests`, `invite_codes`, `vehicle_profiles`, `fuel_price_weekly`.
+`password_reset_tokens`, `trips` (legacy), `user_trips`, `invite_requests`, `invite_codes`, `vehicle_profiles`, `fuel_price_weekly`, `admin_audit`.
 `trips.data` stores the `Trip`/`TripsState` shape as JSON text; `user_trips.data` holds one `Trip` per row.
 
 ## Migration 002
@@ -20,6 +20,13 @@ Adds `vehicle_profiles` (one row per account; the `data` column holds the whole 
 `fuel_price_weekly` (cache of weekly EIA fuel prices, served by `/api/fuel-prices`). Idempotent; re-running
 is a no-op. **Apply it before deploying the API that uses it**; the deploy workflow applies migrations
 automatically.
+
+## Migration 004
+
+Adds `users.disabled_at`, `users.deleted_at` and `users.last_login_at` (account status, soft delete, last
+login), `user_trips.deleted_at` (trip soft delete, by the owner or an admin) and `admin_audit` (admin audit log; no foreign key to
+`users`, so audit rows outlive purged users). Idempotent; re-running is a no-op. **Apply it before deploying
+the API that uses it**; the deploy workflow applies migrations automatically.
 
 This file is the database reference. The step-by-step local setup is in [QUICKSTART.md](../QUICKSTART.md); deployment is in [DEPLOYMENT.md](../DEPLOYMENT.md).
 

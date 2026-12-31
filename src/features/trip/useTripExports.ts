@@ -55,7 +55,7 @@ export function useTripExports({
     tripFuelDelta,
   } = totals
   const [showImportModal, setShowImportModal] = useState(false)
-  const [showAccessRequests, setShowAccessRequests] = useState(false)
+  const [showAdmin, setShowAdmin] = useState(false)
   const [importError, setImportError] = useState('')
   const [importStatus, setImportStatus] = useState('')
   const [printError, setPrintError] = useState('')
@@ -206,8 +206,8 @@ export function useTripExports({
   return {
     showImportModal,
     setShowImportModal,
-    showAccessRequests,
-    setShowAccessRequests,
+    showAdmin,
+    setShowAdmin,
     importError,
     setImportError,
     importStatus,

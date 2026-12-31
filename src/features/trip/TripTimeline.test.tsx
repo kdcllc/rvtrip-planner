@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TripStop } from '../../domain/trip/types'
-import { formatDateRange } from '../../utils/date'
+import { formatDateRange } from '../../domain/trip/date'
 import { TripTimeline } from './TripTimeline'
 
 const makeStop = (
@@ -251,6 +251,37 @@ describe('TripTimeline', () => {
       expect(scrollTo).toHaveBeenCalledTimes(1)
       // centered: 900 - (400 - 100) / 2 = 750
       expect(scrollTo).toHaveBeenCalledWith({ left: 750, behavior: 'smooth' })
+    })
+
+    it('scrolls once data arrives after the current stop is set, and not again', () => {
+      const scrollTo = vi.fn()
+      const proto = HTMLElement.prototype as unknown as { scrollTo?: unknown }
+      proto.scrollTo = scrollTo
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+        function (this: HTMLElement) {
+          const isBar = this.classList.contains('timeline-stay')
+          const left = isBar ? 900 : 0
+          const width = isBar ? 100 : 400
+          return { left, width, right: left + width } as DOMRect
+        }
+      )
+      stubMatchMedia(false)
+      const view = (stops: TripStop[]) => (
+        <TripTimeline stops={stops} onStopClick={vi.fn()} currentStopId="c" />
+      )
+
+      try {
+        const { rerender } = render(view([]))
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        rerender(view(fixture))
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+
+        rerender(view(fixture))
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+      } finally {
+        delete proto.scrollTo
+      }
     })
 
     it('T10 uses behavior auto when reduced motion is preferred', () => {

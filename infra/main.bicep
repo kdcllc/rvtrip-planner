@@ -35,10 +35,6 @@ param sqlAdminPassword string
 @minLength(1)
 param sessionSecret string
 
-@secure()
-@minLength(1)
-param inviteCode string
-
 @description('Comma-separated admin email addresses (also the access-request notification recipients)')
 param adminEmails string = 'travel@kingdavidconsulting.com'
 
@@ -161,7 +157,6 @@ module appSettings 'core/host/staticwebapp-appsettings.bicep' = {
     acsSenderAddress: communication.outputs.senderAddress
     sqlAdminPassword: sqlAdminPassword
     sessionSecret: sessionSecret
-    inviteCode: inviteCode
     adminEmails: adminEmails
     eiaApiKey: eiaApiKey
   }

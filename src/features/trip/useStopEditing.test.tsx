@@ -21,7 +21,7 @@ const stop = (id: string, over: Partial<TripStop> = {}) =>
     startDate: '2026-06-01', endDate: '2026-06-02', status: 'ready', ...over,
   }) as TripStop
 
-const setup = (stops: TripStop[]) => {
+const setup = (stops: TripStop[], backfill?: boolean) => {
   const initial = {
     currentTripId: 't1',
     trips: [{ id: 't1', name: 'T', stops, updatedAt: 'old' }],
@@ -31,7 +31,7 @@ const setup = (stops: TripStop[]) => {
     const [state, setTripsState] = useState(initial)
     const currentTrip = state.trips[0]
     const editing = useStopEditing({
-      currentTrip, currentStops: currentTrip.stops, setTripsState, clearStop,
+      currentTrip, currentStops: currentTrip.stops, setTripsState, clearStop, backfill,
     })
     return { state, ...editing }
   })
@@ -139,5 +139,103 @@ describe('useStopEditing', () => {
     await waitFor(() =>
       expect(view.current().stops[1].distanceFromPreviousMeters).toBe(4200),
     )
+  })
+
+  it('remeasures both legs of a moved stop instead of keeping stale distances', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    vi.mocked(computeRoute).mockImplementation(async ({ destination }) => ({
+      polyline: '', distanceMeters: destination.lat * 100, duration: '60s',
+    }))
+    const view = setup([
+      stop('a'),
+      stop('b', { location: { lat: 3, lng: 4 }, distanceFromPreviousMeters: 111 }),
+      stop('c', { location: { lat: 5, lng: 6 }, distanceFromPreviousMeters: 222 }),
+    ])
+    act(() => view.result.current.updateStop('b', { address: 'new', location: { lat: 9, lng: 9 } }))
+    await waitFor(() =>
+      expect(view.current().stops.map((s) => s.distanceFromPreviousMeters)).toEqual(
+        [undefined, 900, 500],
+      ),
+    )
+  })
+
+  it('discards a measurement for a stop moved while it was being measured', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    let resolveOld: () => void = () => {}
+    vi.mocked(computeRoute).mockImplementation(({ destination }) => {
+      const route = { polyline: '', distanceMeters: destination.lat * 100, duration: '60s' }
+      return destination.lat === 3
+        ? new Promise((r) => (resolveOld = () => r(route)))
+        : Promise.resolve(route)
+    })
+    const view = setup([stop('a'), stop('b', { location: { lat: 3, lng: 4 } })])
+    await waitFor(() => expect(computeRoute).toHaveBeenCalledTimes(1))
+    act(() => view.result.current.updateStop('b', { location: { lat: 9, lng: 9 } }))
+    await act(async () => resolveOld())
+    await waitFor(() => expect(view.current().stops[1].distanceFromPreviousMeters).toBe(900))
+    expect(view.current().stops[1].location).toEqual({ lat: 9, lng: 9 })
+  })
+
+  it('neither measures nor touches a trip whose legs all have distances', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    const view = setup([stop('a'), stop('b', { distanceFromPreviousMeters: 4200 })])
+    await act(async () => {})
+    expect(computeRoute).not.toHaveBeenCalled()
+    expect(view.current().updatedAt).toBe('old')
+  })
+
+  describe('neighbour distances', () => {
+    const at = (id: string, n: number, over: Partial<TripStop> = {}) =>
+      stop(id, {
+        location: { lat: n, lng: n },
+        startDate: `2026-06-0${n}`,
+        distanceFromPreviousMeters: n * 10,
+        ...over,
+      })
+    const distances = (view: ReturnType<typeof setup>) =>
+      view.current().stops.map((s) => s.distanceFromPreviousMeters)
+
+    it('clears only the stop after a removed one', () => {
+      const view = setup([at('a', 1), at('b', 2), at('c', 3), at('d', 4)])
+      act(() => view.result.current.removeStop('b'))
+      expect(distances(view)).toEqual([10, undefined, 40])
+    })
+
+    it('clears every stop whose previous stop changed on reorder', () => {
+      const view = setup([at('a', 1), at('b', 2), at('c', 3), at('d', 4), at('e', 5)])
+      act(() => view.result.current.reorderStops('c', 'up'))
+      expect(distances(view)).toEqual([10, undefined, undefined, undefined, 50])
+    })
+
+    it('clears the stop that now follows an added one', () => {
+      const view = setup([at('a', 1), at('c', 3), at('d', 4)])
+      act(() =>
+        view.result.current.addStop(at('b', 2, { distanceFromPreviousMeters: undefined })),
+      )
+      expect(distances(view)).toEqual([10, undefined, undefined, 40])
+    })
+
+    it('clears the following stop when an added stop is first geocoded', () => {
+      const view = setup(
+        [at('a', 1), at('b', 2, { location: undefined, distanceFromPreviousMeters: undefined }), at('c', 3)],
+        false,
+      )
+      act(() => view.result.current.updateStop('b', { location: { lat: 2, lng: 2 } }))
+      expect(distances(view)).toEqual([10, undefined, undefined])
+    })
+  })
+
+  it('neither geocodes nor measures when backfill is off', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    const view = setup(
+      [stop('a'), stop('b'), stop('c', { location: undefined, status: 'idle' })],
+      false,
+    )
+    await act(async () => {})
+    expect(geocodeAddress).not.toHaveBeenCalled()
+    expect(computeRoute).not.toHaveBeenCalled()
+    expect(view.current().updatedAt).toBe('old')
+    act(() => view.result.current.removeStop('a'))
+    expect(view.ids()).toEqual(['b', 'c'])
   })
 })

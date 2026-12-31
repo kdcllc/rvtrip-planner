@@ -7,6 +7,7 @@ import {
   deleteTrip,
   saveTripSelection,
   importTrips,
+  type TripsApi,
 } from '../../services/storage/tripStorage'
 import { mergeServerTrips } from '../../domain/trip/syncMerge'
 import {
@@ -19,13 +20,24 @@ import {
   MAX_WAKE_DELAY_MS,
 } from './plannerTiming'
 
+// The signed-in user's trip functions from `tripStorage`, each bound at call time so that tests
+// which mock only the named tripStorage exports keep working.
+const defaultTripsApi: TripsApi = {
+  loadTrips: () => loadTrips(),
+  saveTrip: (trip, baseVersion) => saveTrip(trip, baseVersion),
+  deleteTrip: (tripId) => deleteTrip(tripId),
+  saveTripSelection: (currentTripId) => saveTripSelection(currentTripId),
+  importTrips: (trips) => importTrips(trips),
+}
+
 type SaveBanner =
   | { kind: 'none' }
   | { kind: 'waking' }
   | { kind: 'retrying' }
   | { kind: 'error'; message: string }
 
-type FlushOutcome = 'session-expired' | undefined
+/** 'saved' also covers "nothing pending"; 'retryable' has a retry scheduled; 'failed' does not. */
+type FlushOutcome = 'saved' | 'retryable' | 'failed' | 'session-expired'
 
 type UseTripsPersistenceOptions = {
   initialState: TripsState
@@ -35,11 +47,37 @@ type UseTripsPersistenceOptions = {
   savedSelection: string | null
   onSessionExpired: () => void | Promise<void>
   onSignOut: () => void | Promise<void>
+  /**
+   * Where trips are loaded and saved. Default: the signed-in user's trip functions from `tripStorage`.
+   * Read once on mount; remount the hook to switch accounts.
+   */
+  tripsApi?: TripsApi
 }
 
 type ImportOutcome =
-  | { ok: true; added: Trip[]; skippedCount: number }
+  // markSaved records `added` as persisted; call it in the same step that adds them to state.
+  | { ok: true; added: Trip[]; skippedCount: number; markSaved?: () => void }
   | { ok: false; error: string }
+
+/** Overlays saves confirmed while a load was in flight, so the older load cannot undo them. */
+function withNewerSaves(
+  loaded: VersionedTrip[],
+  versionsBeforeLoad: Record<string, number>,
+  versions: Record<string, number>,
+  savedTrips: Map<string, Trip>,
+): VersionedTrip[] {
+  const listed = loaded.map((entry) => {
+    const trip = savedTrips.get(entry.trip.id)
+    const version = versions[entry.trip.id]
+    return trip && version > entry.version ? { ...entry, trip, version } : entry
+  })
+  const listedIds = new Set(loaded.map((entry) => entry.trip.id))
+  for (const [id, version] of Object.entries(versions)) {
+    const trip = savedTrips.get(id)
+    if (trip && !(id in versionsBeforeLoad) && !listedIds.has(id)) listed.push({ trip, version })
+  }
+  return listed
+}
 
 /**
  * Owns the trips state and everything that saves and syncs it with the server.
@@ -50,13 +88,16 @@ export function useTripsPersistence({
   savedSelection,
   onSessionExpired,
   onSignOut,
+  tripsApi = defaultTripsApi,
 }: UseTripsPersistenceOptions) {
+  const [api] = useState(tripsApi)
   const [tripsState, setTripsState] = useState<TripsState>(initialState)
   const [saveBanner, setSaveBanner] = useState<SaveBanner>({ kind: 'none' })
   const [conflicts, setConflicts] = useState<Record<string, VersionedTrip | null>>({})
   const [hasUnsaved, setHasUnsaved] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
+  const [signOutPrompt, setSignOutPrompt] = useState<{ retryFailed: boolean } | null>(null)
 
   // Per-trip auto-save. A trip is "dirty" while its object differs from the last object the
   // server confirmed; dirty trips, pending deletes and selection changes are flushed after a
@@ -73,7 +114,21 @@ export function useTripsPersistence({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retryAttemptRef = useRef(0)
   const inFlightRef = useRef<Promise<FlushOutcome> | null>(null)
-  const flushRef = useRef<() => Promise<FlushOutcome>>(async () => undefined)
+  const flushRef = useRef<() => Promise<FlushOutcome>>(async () => 'saved')
+  // Trips whose first save may have reached the server (outcome unknown): deleting one needs a DELETE.
+  const maybeCreatedRef = useRef<Set<string>>(new Set())
+  // Admin mode: a sync (or "Load saved version") removed the trip the editor had open.
+  const [focusRemoved, setFocusRemoved] = useState(false)
+  const focusRemovalsRef = useRef(0)
+  // Focus moved to another trip: the removal has been dealt with.
+  if (focusRemoved && tripsState.currentTripId !== null) setFocusRemoved(false)
+  // Trips whose first save is in flight, and those of them deleted before it resolved.
+  const creatingRef = useRef<Set<string>>(new Set())
+  const deletedWhileCreatingRef = useRef<Set<string>>(new Set())
+  // While a sync is loading, the retry timer must not change the refs the merge reads.
+  const loadingRef = useRef(false)
+  const retrySkippedRef = useRef(false)
+  const signOutAttemptRef = useRef(0)
   const unmountedRef = useRef(false)
   const onSessionExpiredRef = useRef(onSessionExpired)
   useEffect(() => {
@@ -89,6 +144,40 @@ export function useTripsPersistence({
   const needsSave = useCallback(
     () => hasDirtyTrips() || latestStateRef.current.currentTripId !== savedSelectionRef.current,
     [hasDirtyTrips],
+  )
+
+  const scheduleRetry = useCallback((retryAfterMs?: number) => {
+    const attempt = retryAttemptRef.current
+    retryAttemptRef.current += 1
+    const delay = Math.min(retryAfterMs ?? RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS)
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null
+      if (loadingRef.current) retrySkippedRef.current = true
+      else void flushRef.current()
+    }, delay)
+  }, [])
+
+  /** Drops a trip that no longer exists on the server. An admin is never moved on to another one. */
+  const forgetTrip = useCallback(
+    (tripId: string) => {
+      delete versionsRef.current[tripId]
+      savedTripsRef.current.delete(tripId)
+      maybeCreatedRef.current.delete(tripId)
+      if (api.adminEdit && latestStateRef.current.currentTripId === tripId) {
+        focusRemovalsRef.current += 1
+        setFocusRemoved(true)
+      }
+      const without = (prev: TripsState): TripsState => {
+        const trips = prev.trips.filter((trip) => trip.id !== tripId)
+        const fallback = api.adminEdit ? null : (trips[0]?.id ?? null)
+        const currentTripId = prev.currentTripId === tripId ? fallback : prev.currentTripId
+        return { trips, currentTripId }
+      }
+      // A running flush reads the ref before the next render.
+      latestStateRef.current = without(latestStateRef.current)
+      setTripsState(without)
+    },
+    [api],
   )
 
   const runFlush = useCallback(async (): Promise<FlushOutcome> => {
@@ -112,18 +201,25 @@ export function useTripsPersistence({
       return 'session-expired'
     }
 
-    for (const id of [...pendingDeletesRef.current]) {
-      const result = await deleteTrip(id)
+    // False means the pass must stop: the session expired.
+    const sendDelete = async (id: string): Promise<boolean> => {
+      const result = await api.deleteTrip(id)
       if (result.kind === 'saved') {
         pendingDeletesRef.current.delete(id)
+        maybeCreatedRef.current.delete(id)
         delete versionsRef.current[id]
         savedTripsRef.current.delete(id)
       } else if (result.kind === 'session-expired') {
-        return expired()
+        return false
       } else {
         failRetry(result)
-        break
       }
+      return true
+    }
+
+    for (const id of [...pendingDeletesRef.current]) {
+      if (!(await sendDelete(id))) return expired()
+      if (retry) break
     }
 
     if (!retry) {
@@ -131,15 +227,36 @@ export function useTripsPersistence({
         (trip) => savedTripsRef.current.get(trip.id) !== trip && !(trip.id in conflictsRef.current),
       )
       for (const trip of dirtyTrips) {
-        const result = await saveTrip(trip, versionsRef.current[trip.id] ?? null)
-        if (result.kind === 'saved') {
+        // Deleted while an earlier save of this pass was in flight: saving would bring it back.
+        if (!latestStateRef.current.trips.some((t) => t.id === trip.id)) continue
+        const baseVersion = versionsRef.current[trip.id] ?? null
+        if (baseVersion === null) creatingRef.current.add(trip.id)
+        const result = await api.saveTrip(trip, baseVersion).finally(() => {
+          creatingRef.current.delete(trip.id)
+        })
+        const deleted = deletedWhileCreatingRef.current.delete(trip.id)
+        const unknownOutcome =
+          result.kind === 'database-waking' || (result.kind === 'error' && result.retryable)
+        const exists = result.kind === 'conflict' && result.current !== null
+        if (baseVersion === null && (unknownOutcome || exists)) maybeCreatedRef.current.add(trip.id)
+        if (deleted && (result.kind === 'saved' || maybeCreatedRef.current.has(trip.id))) {
+          pendingDeletesRef.current.add(trip.id)
+          if (!(await sendDelete(trip.id))) return expired()
+          if (retry) break
+        } else if (result.kind === 'saved') {
           versionsRef.current[trip.id] = result.version
           savedTripsRef.current.set(trip.id, trip)
+          maybeCreatedRef.current.delete(trip.id)
+        } else if (result.kind === 'session-expired') {
+          return expired()
+        } else if (deleted) {
+          continue
+        } else if (result.kind === 'conflict' && result.current === null && api.adminEdit) {
+          // The owner deleted it: a remote delete, never something to "keep" and re-create.
+          forgetTrip(trip.id)
         } else if (result.kind === 'conflict') {
           conflictsRef.current = { ...conflictsRef.current, [trip.id]: result.current }
           if (!unmountedRef.current) setConflicts(conflictsRef.current)
-        } else if (result.kind === 'session-expired') {
-          return expired()
         } else if (result.kind === 'database-waking' || result.retryable) {
           failRetry(result)
           break
@@ -152,7 +269,7 @@ export function useTripsPersistence({
     if (!retry) {
       const selection = latestStateRef.current.currentTripId
       if (selection !== savedSelectionRef.current) {
-        const result = await saveTripSelection(selection)
+        const result = await api.saveTripSelection(selection)
         if (result.kind === 'session-expired') return expired()
         if (result.kind === 'database-waking') {
           failRetry(result)
@@ -163,23 +280,22 @@ export function useTripsPersistence({
       }
     }
 
-    if (unmountedRef.current) return undefined
+    const outcome: FlushOutcome = retry
+      ? 'retryable'
+      : hardError || hasDirtyTrips()
+        ? 'failed'
+        : 'saved'
+    if (unmountedRef.current) return outcome
     setHasUnsaved(hasDirtyTrips())
     if (retry) {
-      const attempt = retryAttemptRef.current
-      retryAttemptRef.current += 1
-      const delay = Math.min(retryAfterMs ?? RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS)
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null
-        void flushRef.current()
-      }, delay)
+      scheduleRetry(retryAfterMs)
       setSaveBanner({ kind: waking ? 'waking' : 'retrying' })
     } else {
       retryAttemptRef.current = 0
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
     }
-    return undefined
-  }, [hasDirtyTrips])
+    return outcome
+  }, [api, forgetTrip, hasDirtyTrips, scheduleRetry])
 
   // Serialises flushes: a caller arriving mid-flush waits, then runs its own pass.
   const flush = useCallback(async (): Promise<FlushOutcome> => {
@@ -188,7 +304,7 @@ export function useTripsPersistence({
       if (!unmountedRef.current) {
         setSaveBanner({ kind: 'error', message: 'Could not save your trips.' })
       }
-      return undefined
+      return 'failed'
     })
     inFlightRef.current = run
     try {
@@ -202,8 +318,7 @@ export function useTripsPersistence({
     flushRef.current = flush
   }, [flush])
 
-  // Sign out: flush any unsaved work BEFORE logging out (the cookie dies with logout).
-  const handleSignOutClick = useCallback(async () => {
+  const clearTimers = useCallback(() => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -212,12 +327,53 @@ export function useTripsPersistence({
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
     }
-    if (needsSave()) {
-      const outcome = await flush()
-      if (outcome === 'session-expired') return
-    }
+  }, [])
+
+  // Sign out: flush any unsaved work BEFORE logging out (the cookie dies with logout). If some
+  // of it cannot be saved, ask instead of dropping it.
+  const attemptSignOut = useCallback(
+    async (isRetry: boolean) => {
+      const attempt = (signOutAttemptRef.current += 1)
+      clearTimers()
+      if (needsSave() || inFlightRef.current) {
+        const removals = focusRemovalsRef.current
+        const outcome = await flush()
+        if (outcome === 'session-expired') return
+        // Cancelled or superseded while saving.
+        if (attempt !== signOutAttemptRef.current) return
+        if (outcome !== 'saved') {
+          setSignOutPrompt({ retryFailed: isRetry })
+          return
+        }
+        // Admin "Done": the trip turned out to be deleted. The deleted signal leaves instead,
+        // with its notice.
+        if (focusRemovalsRef.current !== removals) {
+          setSignOutPrompt(null)
+          return
+        }
+      }
+      setSignOutPrompt(null)
+      await onSignOut()
+    },
+    [clearTimers, flush, needsSave, onSignOut],
+  )
+
+  const handleSignOutClick = useCallback(() => attemptSignOut(false), [attemptSignOut])
+  const retrySignOut = useCallback(() => attemptSignOut(true), [attemptSignOut])
+
+  const signOutAnyway = useCallback(async () => {
+    signOutAttemptRef.current += 1
+    clearTimers()
+    setSignOutPrompt(null)
     await onSignOut()
-  }, [flush, needsSave, onSignOut])
+  }, [clearTimers, onSignOut])
+
+  const cancelSignOut = useCallback(() => {
+    signOutAttemptRef.current += 1
+    setSignOutPrompt(null)
+    // Sign-out stopped the pending timers; keep unsaved work moving.
+    if (needsSave() && !retryTimerRef.current && !inFlightRef.current) void flush()
+  }, [flush, needsSave])
 
   useEffect(() => {
     latestStateRef.current = tripsState
@@ -285,17 +441,10 @@ export function useTripsPersistence({
             : { ...prev, trips: [...prev.trips, current.trip] },
         )
       } else {
-        delete versionsRef.current[tripId]
-        savedTripsRef.current.delete(tripId)
-        setTripsState((prev) => {
-          const trips = prev.trips.filter((trip) => trip.id !== tripId)
-          const currentTripId =
-            prev.currentTripId === tripId ? (trips[0]?.id ?? null) : prev.currentTripId
-          return { trips, currentTripId }
-        })
+        forgetTrip(tripId)
       }
     },
-    [clearConflict],
+    [clearConflict, forgetTrip],
   )
 
   const syncRunningRef = useRef(false)
@@ -312,6 +461,7 @@ export function useTripsPersistence({
       const report = (message: string) => {
         if (!unmountedRef.current) setSyncMessage(message)
       }
+      let retryPaused = false
       try {
         if (saveTimerRef.current) {
           clearTimeout(saveTimerRef.current)
@@ -321,8 +471,15 @@ export function useTripsPersistence({
         if (outcome === 'session-expired') return
         if (mode === 'auto' && needsSave()) return
 
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current)
+          retryTimerRef.current = null
+          retryPaused = true
+        }
+        loadingRef.current = true
+        const versionsBeforeLoad = { ...versionsRef.current }
         const snapshot = latestStateRef.current
-        let result = await loadTrips()
+        let result = await api.loadTrips()
         for (let wake = 0; result.kind === 'database-waking' && wake < MAX_WAKE_RETRIES; wake += 1) {
           const delay = Math.min(
             (result.retryAfterSeconds ?? DEFAULT_WAKE_DELAY_MS / 1000) * 1000,
@@ -330,7 +487,7 @@ export function useTripsPersistence({
           )
           await new Promise<void>((resolve) => setTimeout(resolve, delay))
           if (unmountedRef.current) return
-          result = await loadTrips()
+          result = await api.loadTrips()
         }
         if (unmountedRef.current) return
 
@@ -356,8 +513,20 @@ export function useTripsPersistence({
           savedTrips: savedTripsRef.current,
           versions: versionsRef.current,
           pendingDeletes: pendingDeletesRef.current,
-          server: { trips: result.trips, currentTripId: result.currentTripId },
+          server: {
+            trips: withNewerSaves(
+              result.trips,
+              versionsBeforeLoad,
+              versionsRef.current,
+              savedTripsRef.current,
+            ),
+            currentTripId: result.currentTripId,
+          },
+          keepFocus: api.adminEdit,
         })
+        if (api.adminEdit && snapshot.currentTripId !== null && merged.state.currentTripId === null) {
+          setFocusRemoved(true)
+        }
         versionsRef.current = merged.versions
         savedTripsRef.current = merged.savedTrips
         savedSelectionRef.current =
@@ -367,6 +536,7 @@ export function useTripsPersistence({
             : result.currentTripId
         conflictsRef.current = {}
         setConflicts({})
+        latestStateRef.current = merged.state
         setTripsState(merged.state)
 
         if (merged.overwritten.length > 0) {
@@ -379,12 +549,25 @@ export function useTripsPersistence({
           )
         }
       } finally {
+        loadingRef.current = false
+        if (retrySkippedRef.current) {
+          retrySkippedRef.current = false
+          retryPaused = true
+        }
+        if (retryPaused && !retryTimerRef.current && !unmountedRef.current) {
+          if (needsSave()) {
+            scheduleRetry()
+          } else {
+            retryAttemptRef.current = 0
+            setSaveBanner({ kind: 'none' })
+          }
+        }
         syncRunningRef.current = false
         lastSyncAtRef.current = Date.now()
         if (!unmountedRef.current) setIsSyncing(false)
       }
     },
-    [flush, needsSave],
+    [api, flush, needsSave, scheduleRetry],
   )
 
   // Auto-sync when the tab regains focus. Never on mount, never from timers, and only when
@@ -416,7 +599,10 @@ export function useTripsPersistence({
   const recordTripDelete = useCallback(
     (tripId: string) => {
       // Only trips the server knows about need a DELETE; the flush retries it until it succeeds.
-      if (tripId in versionsRef.current) {
+      if (creatingRef.current.has(tripId)) {
+        // The DELETE is sent once the first save resolves.
+        deletedWhileCreatingRef.current.add(tripId)
+      } else if (tripId in versionsRef.current || maybeCreatedRef.current.has(tripId)) {
         pendingDeletesRef.current.add(tripId)
       }
       if (tripId in conflictsRef.current) clearConflict(tripId)
@@ -426,7 +612,7 @@ export function useTripsPersistence({
 
   // Import trips into the account (database); the caller merges `added` into local state.
   const importIntoAccount = useCallback(async (trips: Trip[]): Promise<ImportOutcome> => {
-    const result = await importTrips(trips)
+    const result = await api.importTrips(trips)
     if (result.kind === 'session-expired') {
       void onSessionExpiredRef.current()
       return { ok: false, error: 'Your session expired. Please sign in again.' }
@@ -439,12 +625,14 @@ export function useTripsPersistence({
     }
     const importedIds = new Set(result.imported)
     const added = trips.filter((trip) => importedIds.has(trip.id))
-    for (const trip of added) {
-      versionsRef.current[trip.id] = 1
-      savedTripsRef.current.set(trip.id, trip)
+    const markSaved = () => {
+      for (const trip of added) {
+        versionsRef.current[trip.id] = 1
+        savedTripsRef.current.set(trip.id, trip)
+      }
     }
-    return { ok: true, added, skippedCount: result.skipped.length }
-  }, [])
+    return { ok: true, added, skippedCount: result.skipped.length, markSaved }
+  }, [api])
 
   return {
     tripsState,
@@ -457,10 +645,15 @@ export function useTripsPersistence({
     flush,
     syncTrips,
     handleSignOutClick,
+    signOutPrompt,
+    retrySignOut,
+    signOutAnyway,
+    cancelSignOut,
     handleKeepMine,
     handleLoadSaved,
     recordTripDelete,
     importIntoAccount,
     notifySessionExpired,
+    focusedTripDeletedRemotely: focusRemoved,
   }
 }

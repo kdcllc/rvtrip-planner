@@ -45,6 +45,12 @@ describe('VehicleGarageSchema', () => {
     expect(failure(garageOf([v1, v1], 'v1'))).toBe('vehicles: vehicle ids must be unique')
   })
 
+  it('reports shape, duplicate-id and default faults together, in that order', () => {
+    const result = VehicleGarageSchema.safeParse(garageOf([{ ...v1, mpg: 'x' }, v1], 'nope'))
+    expect(result.error?.issues.map((i) => i.path.join('.'))).toEqual(['vehicles.0.mpg', 'vehicles', 'defaultVehicleId'])
+    expect(result.error?.issues[1]?.message).toBe('vehicle ids must be unique')
+  })
+
   it('rejects a default that names no vehicle', () => {
     expect(failure(garageOf(many(1), 'nope'))).toBe(
       'defaultVehicleId: defaultVehicleId must be the id of one of the vehicles',

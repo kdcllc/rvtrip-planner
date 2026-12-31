@@ -9,6 +9,23 @@ export type {
 } from '../contract/trip'
 export type { FuelType, Vehicle, VehicleGarage, VehicleProfile } from '../contract/vehicle'
 export type {
+  AdminAuditAction,
+  AdminAuditEntry,
+  AdminInviteCodeSummary,
+  AdminPutTripRequest,
+  AdminSystemStatus,
+  AdminUserStatus,
+  AdminUserSummary,
+  AdminUserTripsResponse,
+  DeleteAdminTripRequest,
+  DeleteAdminUserRequest,
+  ListAdminAuditQuery,
+  ListAdminAuditResponse,
+  ListAdminInviteCodesResponse,
+  ListAdminUsersResponse,
+} from '../contract/admin'
+export type {
+  AdminErrorCode,
   AdminInviteRequest,
   ApiError,
   ApiUser,

@@ -115,8 +115,32 @@ describe('POST /api/login', () => {
     expect(res.status).toBe(200)
     expect(res.jsonBody).toEqual({ user: { id: 'u1', email: 'me@example.com', isAdmin: false } })
     expect(h.query.mock.calls[1][0]).toContain('failed_attempts = 0')
+    expect(h.query.mock.calls[1][0]).toContain('last_login_at = SYSDATETIMEOFFSET()')
     expect((res.cookies as Array<{ name: string }>).map((c) => c.name)).toEqual(['session', 'csrf_token'])
   })
+
+  it.each(['disabled_at', 'deleted_at'])(
+    '%s account: same bytes as a wrong password, hash checked, no counter update or session',
+    async (column) => {
+      h.query.mockResolvedValueOnce({ recordset: [userRow()] }).mockResolvedValue({ recordset: [] })
+      h.verify.mockResolvedValue(false)
+      const wrong = await login(mkReq(creds))
+
+      for (const passwordOk of [true, false]) {
+        h.query.mockReset()
+        h.verify.mockClear()
+        h.query.mockResolvedValueOnce({ recordset: [userRow({ [column]: new Date() })] }).mockResolvedValue({ recordset: [] })
+        h.verify.mockResolvedValue(passwordOk)
+        const res = await login(mkReq(creds))
+        expect(res.status).toBe(wrong.status)
+        expect(JSON.stringify(res.jsonBody)).toBe(JSON.stringify(wrong.jsonBody))
+        expect(res.cookies).toBeUndefined()
+        expect(h.verify).toHaveBeenCalledTimes(1)
+        expect(h.query).toHaveBeenCalledTimes(1)
+        expect(h.query.mock.calls[0][0]).toContain(column)
+      }
+    },
+  )
 
   it('lookup is by normalised email', async () => {
     h.query.mockResolvedValueOnce({ recordset: [] })

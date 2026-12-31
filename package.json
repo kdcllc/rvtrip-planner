@@ -59,7 +59,7 @@
     "adm-zip": "^0.6.1",
     "tmp": "^0.2.6",
     "@azure/static-web-apps-cli": {
-      "rimraf": "^6.1.4"
+      "rimraf": "^6.1.7"
     }
   }
 }

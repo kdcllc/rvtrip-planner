@@ -1,5 +1,5 @@
-import { formatDateRangeWithDays, formatTime } from '../../utils/date'
-import { formatDistance } from '../../utils/distance'
+import { formatDateRangeWithDays, formatTime } from '../../domain/trip/date'
+import { formatDistance } from '../../domain/trip/distance'
 import { StopWeatherForecast } from '../weather/StopWeatherForecast'
 import type { StopForecast } from '../../domain/weather/types'
 import type { TripStop } from '../../domain/trip/types'

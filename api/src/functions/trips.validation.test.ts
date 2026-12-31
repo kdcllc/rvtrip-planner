@@ -19,9 +19,10 @@ vi.mock('../shared/db', async () => {
     DatabaseUnavailableError,
   }
 })
-vi.mock('../shared/http', async () => {
+vi.mock('../shared/http', async (importOriginal) => {
   const { DatabaseUnavailableError } = await import('../shared/db')
   return {
+    ...(await importOriginal<typeof import('../shared/http')>()),
     csrfGuard: h.csrf,
     json: (b: unknown, status = 200) => ({ status, jsonBody: b }),
     error: (status: number, error: string, code?: string) => ({
@@ -69,6 +70,24 @@ describe('trips request validation', () => {
   ])('%s returns 400 INVALID_BODY for invalid JSON', async (_name, handler) => {
     const res = await handler(mk('{nope'))
     expect(res).toEqual({ status: 400, jsonBody: { error: 'Invalid request body', code: 'INVALID_BODY' } })
+    expect(h.query).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 INVALID_BODY when reading the body throws', async () => {
+    const req = {
+      method: 'PUT',
+      params: { tripId: 't1' },
+      headers: { get: () => null },
+      text: async () => {
+        throw new Error('stream')
+      },
+    } as never
+    expect(await putTrip(req)).toEqual({ status: 400, jsonBody: { error: 'Invalid request body', code: 'INVALID_BODY' } })
+  })
+
+  it('returns 400 INVALID_BODY when the path and body ids differ', async () => {
+    const res = await putTrip(mk({ trip: { ...trip, id: 'other' }, baseVersion: null }))
+    expect(res).toEqual({ status: 400, jsonBody: { error: 'Invalid trip payload', code: 'INVALID_BODY' } })
     expect(h.query).not.toHaveBeenCalled()
   })
 })

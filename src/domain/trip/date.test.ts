@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { TripStop } from '../domain/trip/types'
+import type { TripStop } from './types'
 import {
   getDaysBetweenStops,
   getRelevantStopForDate,
