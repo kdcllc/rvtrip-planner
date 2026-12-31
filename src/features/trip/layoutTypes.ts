@@ -28,11 +28,6 @@ export interface OverflowMenuProps {
   items: OverflowMenuItem[]
 }
 
-export interface ItineraryLeg {
-  distanceText?: string
-  durationText?: string
-}
-
 export interface TripMapLayoutProps {
   padding?: { top: number; right: number; bottom: number; left: number }
 }
