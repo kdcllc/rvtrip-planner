@@ -147,4 +147,17 @@ describe('AdminTripsPanel', () => {
     await confirmDelete('Moab Loop')
     expect(screen.getByRole('alert').textContent).toContain('cannot be read')
   })
+
+  it('labels an unnamed deleted trip with its id', async () => {
+    vi.mocked(client.getUserTrips).mockResolvedValue(
+      ok({
+        owner,
+        trips: [],
+        deletedTrips: [{ id: 't4', name: '', deletedAt: '2026-01-03T00:00:00Z' }],
+        currentTripId: null,
+      })
+    )
+    await renderPanel()
+    expect(within(screen.getByRole('listitem', { name: 't4' })).getByText('t4')).toBeTruthy()
+  })
 })

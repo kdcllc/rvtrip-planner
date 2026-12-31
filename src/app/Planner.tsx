@@ -72,10 +72,21 @@ export function Planner({
     importIntoAccount,
     notifySessionExpired,
     focusedTripDeletedRemotely,
+    flush,
+    hasUnsaved,
   } = persistence
+  // Leave only once everything else is saved. While it is not, stay: the save banner and
+  // "Done" still apply, and a later successful retry clears `hasUnsaved` and leaves.
   useEffect(() => {
-    if (focusedTripDeletedRemotely) adminEdit?.onTripDeleted?.()
-  }, [focusedTripDeletedRemotely, adminEdit])
+    if (!focusedTripDeletedRemotely || hasUnsaved) return
+    let active = true
+    void flush().then((outcome) => {
+      if (active && outcome === 'saved') adminEdit?.onTripDeleted?.()
+    })
+    return () => {
+      active = false
+    }
+  }, [focusedTripDeletedRemotely, hasUnsaved, flush, adminEdit])
   const currentTrip = getCurrentTrip(tripsState)
   const currentStops = useMemo(() => currentTrip?.stops ?? [], [currentTrip])
   const {
@@ -160,7 +171,7 @@ export function Planner({
       style={adminEdit ? { display: 'contents' } : undefined}
     >
       {isAdminOpen ? (
-        <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'contents' }}>
           <SaveBanner persistence={persistence} />
         </div>
       ) : null}

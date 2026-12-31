@@ -254,8 +254,8 @@ export function AdminTripsPanel({
             <h3>Deleted trips</h3>
             <ul className="admin-list" aria-label="Deleted trips">
               {data.deletedTrips.map((trip) => (
-                <li key={trip.id} className="admin-row" aria-label={trip.name}>
-                  <strong>{trip.name}</strong>
+                <li key={trip.id} className="admin-row" aria-label={trip.name || trip.id}>
+                  <strong>{trip.name || trip.id}</strong>
                   <p className="admin-muted">
                     Deleted {new Date(trip.deletedAt).toLocaleString()}
                   </p>
@@ -268,7 +268,7 @@ export function AdminTripsPanel({
                         void run(
                           trip.id,
                           () => restoreUserTrip(data.owner.id, trip.id),
-                          `Restored ${trip.name}`
+                          `Restored ${trip.name || trip.id}`
                         )
                       }
                     >

@@ -5,8 +5,10 @@ import { VehicleSettingsProvider } from '../../hooks/VehicleSettingsProvider'
 import { apiGet, apiPut, apiRequest } from '../../services/auth/apiClient'
 import { geocodeAddress } from '../../services/geocoding/geocodingService'
 import { computeRoute } from '../../services/maps/routesService'
-import { AUTO_SYNC_MIN_INTERVAL_MS, SAVE_DEBOUNCE_MS } from '../trip/plannerTiming'
+import { AUTO_SYNC_MIN_INTERVAL_MS, RETRY_MAX_MS, SAVE_DEBOUNCE_MS } from '../trip/plannerTiming'
+import { useTripsPersistence } from '../trip/useTripsPersistence'
 
+vi.mock('../trip/useTripsPersistence', { spy: true })
 vi.mock('../../services/auth/apiClient', () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
@@ -74,11 +76,11 @@ const escape = () =>
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
   })
 
-const openEditor = async (stops: object[] = []) => {
+const openEditor = async (stops: object[] = [], others: object[] = []) => {
   vi.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/api/manage/users') return ok({ users: [owner] })
     if (path === '/api/manage/users/u2/trips') {
-      const trips = [{ trip: { ...trip, stops }, version: 3 }]
+      const trips = [{ trip: { ...trip, stops }, version: 3 }, ...others]
       return ok({ owner, trips, deletedTrips: [], currentTripId: null })
     }
     return { kind: 'error', status: 404, error: 'none' } as never
@@ -224,6 +226,37 @@ describe('admin trip editor', () => {
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
     await click('Users')
     expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
+  })
+
+  it('saves another trip\'s unsaved edits before leaving a deleted trip', async () => {
+    let down = true
+    const saved: string[] = []
+    vi.mocked(apiPut).mockImplementation(async (path: string) => {
+      if (path.endsWith('/t9')) return { kind: 'validation-failure', status: 409 } as never
+      if (down) return { kind: 'error', status: 500, error: 'boom' } as never
+      saved.push(path)
+      return ok({ version: 2 })
+    })
+    await openEditor([], [{ trip: { ...trip, id: 't8', name: 'Other' }, version: 1 }])
+    const planner = vi
+      .mocked(useTripsPersistence)
+      .mock.results.map((r) => r.value as ReturnType<typeof useTripsPersistence>)
+      .findLast((value) => value.tripsState.currentTripId === 't9')!
+    // The admin UI only edits the open trip, so dirty both through the hook.
+    act(() =>
+      planner.setTripsState((prev) => ({
+        ...prev,
+        trips: prev.trips.map((t) => ({ ...t, name: `${t.name}!` })),
+      }))
+    )
+    await tick(SAVE_DEBOUNCE_MS + 100)
+    await click('Load saved version')
+    await tick(0)
+    expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
+    down = false
+    await tick(RETRY_MAX_MS)
+    expect(saved).toEqual(['/api/manage/users/u2/trips/t8'])
+    expect(screen.getByRole('alert').textContent).toContain('deleted the trip you were editing')
   })
 })
 
