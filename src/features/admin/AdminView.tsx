@@ -96,10 +96,7 @@ export function AdminView({
         )
       case 'requests':
         return (
-          <AccessRequestsPanel
-            onClose={() => setSection('users')}
-            onSessionExpired={onSessionExpired}
-          />
+          <AccessRequestsPanel onSessionExpired={onSessionExpired} />
         )
       case 'invites':
         return <AdminInvitesPanel onSessionExpired={onSessionExpired} />

@@ -184,7 +184,7 @@ describe('admin flow', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
     await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
+    const dialog = await screen.findByRole('region', { name: 'Access requests' })
     expect(await within(dialog).findByText('dana@example.com')).toBeInTheDocument()
     expect(callsTo('/api/manage/invite-requests', 'GET')).toHaveLength(1)
 
@@ -219,7 +219,7 @@ describe('admin flow', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Admin' }))
     await userEvent.click(screen.getByRole('button', { name: 'Access requests' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Access requests' })
+    const dialog = await screen.findByRole('region', { name: 'Access requests' })
     await userEvent.type(await within(dialog).findByLabelText('Email'), 'dana@example.com')
     await userEvent.type(within(dialog).getByLabelText('Name (optional)'), 'Dana Driver')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))

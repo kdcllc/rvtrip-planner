@@ -23,6 +23,11 @@
   min-height: 44px;
 }
 
+.admin-view button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .admin-view-body {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);

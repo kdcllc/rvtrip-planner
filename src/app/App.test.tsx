@@ -38,13 +38,7 @@ vi.mock('../features/landing/LandingPage', () => ({
   ),
 }))
 vi.mock('../features/admin/AccessRequestsPanel', () => ({
-  AccessRequestsPanel: ({ onClose }: { onClose: () => void }) => (
-    <div data-testid="access-panel">
-      <button type="button" onClick={onClose}>
-        close-panel
-      </button>
-    </div>
-  ),
+  AccessRequestsPanel: () => <div data-testid="access-panel" />,
 }))
 vi.mock('../services/admin/adminClient', () => ({
   listAdminUsers: async () => ({ kind: 'success', status: 200, data: { users: [] } }),
@@ -606,7 +600,7 @@ describe('admin entry point', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Admin' }))
     fireEvent.click(screen.getByRole('button', { name: 'Access requests' }))
     expect(screen.getByTestId('access-panel')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'close-panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Users' }))
     expect(screen.queryByTestId('access-panel')).not.toBeInTheDocument()
   })
 

@@ -6,14 +6,12 @@ import {
   declineInvite,
   listInviteRequests,
   sendInvite,
-  sendTestEmail,
 } from '../../services/admin/adminClient'
 import type { InviteActionResult, InviteSentResult } from '../../services/admin/adminClient'
 import type { AdminInviteRequest, InviteRequestStatus } from '../../types/api'
 import './AccessRequestsPanel.css'
 
 interface AccessRequestsPanelProps {
-  onClose: () => void
   onSessionExpired: () => void
 }
 
@@ -28,7 +26,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'registered', label: 'Registered' },
 ]
 
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 const ADMINS_ONLY = 'Admins only. Your account does not have access to this panel.'
 
 const formatDate = (iso: string | null): string => {
@@ -109,74 +106,7 @@ function InviteLinkPanel({ info, onDone, announce }: InviteLinkPanelProps) {
   )
 }
 
-interface EmailDeliverySectionProps {
-  onSessionExpired: () => void
-  announce: (message: string) => void
-}
-
-function EmailDeliverySection({ onSessionExpired, announce }: EmailDeliverySectionProps) {
-  const [sending, setSending] = useState(false)
-  const [info, setInfo] = useState('')
-  const [error, setError] = useState('')
-  const errorRef = useRef<HTMLParagraphElement>(null)
-  const fail = (message: string) => {
-    flushSync(() => setError(message))
-    errorRef.current?.focus()
-  }
-  const send = async () => {
-    if (sending) return
-    setSending(true)
-    setInfo('')
-    setError('')
-    announce('')
-    const result = await sendTestEmail()
-    setSending(false)
-    switch (result.kind) {
-      case 'sent':
-        setInfo(`Test email sent to ${result.sentTo} from ${result.sender}.`)
-        announce(`Email delivery: test email sent to ${result.sentTo} from ${result.sender}.`)
-        break
-      case 'rate-limited':
-        setInfo('A test email was just sent. Try again in about a minute.')
-        announce('Email delivery: a test email went out moments ago. Wait a minute before retrying.')
-        break
-      case 'email-failed':
-        fail(`Test email failed: ${result.message}`)
-        break
-      case 'session-expired':
-        onSessionExpired()
-        break
-      case 'forbidden':
-        fail(ADMINS_ONLY)
-        break
-      case 'conflict':
-        fail(`Conflict: ${result.message}`)
-        break
-      case 'database-waking':
-        fail('The database is waking up. Try again in a moment.')
-        break
-      default:
-        fail(result.message)
-    }
-  }
-  return (
-    <section className="access-email-section" aria-labelledby="access-email-title">
-      <h3 id="access-email-title">Email delivery</h3>
-      <p className="access-muted access-email-help">Sends a test email to your own address.</p>
-      <button type="button" className="ghost" aria-disabled={sending} onClick={() => void send()}>
-        {sending ? 'Sending…' : 'Send test email'}
-      </button>
-      {info && <p className="access-email-result">{info}</p>}
-      {error && (
-        <p ref={errorRef} tabIndex={-1} className="access-row-error access-email-result" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  )
-}
-
-export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequestsPanelProps) {
+export function AccessRequestsPanel({ onSessionExpired }: AccessRequestsPanelProps) {
   const [requests, setRequests] = useState<AdminInviteRequest[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [loadError, setLoadError] = useState('')
@@ -190,22 +120,13 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   const [formName, setFormName] = useState('')
   const [formError, setFormError] = useState('')
   const [inviting, setInviting] = useState(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusWithinRef = useRef(false)
   const onSessionExpiredRef = useRef(onSessionExpired)
-  const onCloseRef = useRef(onClose)
   const formErrorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     onSessionExpiredRef.current = onSessionExpired
-    onCloseRef.current = onClose
-  }, [onSessionExpired, onClose])
-
-  // Focus management: move focus in on open, restore on close.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    closeRef.current?.focus()
-    return () => previous?.focus?.()
-  }, [])
+  }, [onSessionExpired])
 
   const load = useCallback(async () => {
     setLoadState('loading')
@@ -326,39 +247,10 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
     }
   }
 
-  // Escape and Tab trap live on document so they work even when focus has fallen to body.
+  // If a re-render removed the focused control, keep focus in this section.
   useEffect(() => {
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCloseRef.current()
-        return
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-        if (items.length === 0) return
-        const first = items[0]
-        const last = items[items.length - 1]
-        const active = document.activeElement
-        if (!dialogRef.current.contains(active)) {
-          e.preventDefault()
-          first.focus()
-        } else if (e.shiftKey && active === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  // If a re-render removed the focused control (e.g. Decline -> confirm), keep focus in the dialog.
-  useEffect(() => {
-    if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
-      closeRef.current?.focus()
+    if (focusWithinRef.current && document.activeElement === document.body) {
+      headingRef.current?.focus()
     }
   }, [confirmId, busyIds, requests, loadState, inviteLink])
 
@@ -371,12 +263,22 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
     const busy = busyIds.has(req.id)
     if (confirmId === req.id) {
       return (
-        <span className="access-confirm" role="group" aria-label={`Confirm decline for ${req.email}`}>
+        <span
+          className="access-confirm"
+          role="group"
+          aria-label={`Confirm decline for ${req.email}`}
+          data-inline-prompt=""
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            setConfirmId(null)
+          }}
+        >
           Decline?{' '}
           <button type="button" className="ghost" onClick={() => void runAction(req, 'decline')}>
             Yes
           </button>
-          <button type="button" className="ghost" onClick={() => setConfirmId(null)}>
+          <button type="button" className="ghost" autoFocus onClick={() => setConfirmId(null)}>
             No
           </button>
         </span>
@@ -539,37 +441,35 @@ export function AccessRequestsPanel({ onClose, onSessionExpired }: AccessRequest
   }
 
   return (
-    <div className="access-backdrop">
-      <div
-        ref={dialogRef}
-        className="access-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="access-requests-title"
-      >
-        <header className="access-header">
-          <h2 id="access-requests-title">Access requests</h2>
-          <button ref={closeRef} type="button" className="ghost" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        <div role="status" aria-live="polite" className="access-sr-only">
-          {announcement}
-        </div>
-        {loadState !== 'forbidden' && renderInviteForm()}
-        {inviteLink && (
-          <InviteLinkPanel
-            key={inviteLink.link}
-            info={inviteLink}
-            onDone={() => setInviteLink(null)}
-            announce={setAnnouncement}
-          />
-        )}
-        {loadState !== 'forbidden' && (
-          <EmailDeliverySection onSessionExpired={onSessionExpired} announce={setAnnouncement} />
-        )}
-        {renderBody()}
+    <section
+      className="access-section"
+      aria-labelledby="access-requests-title"
+      onFocus={() => {
+        focusWithinRef.current = true
+      }}
+      onBlur={(e) => {
+        // A removed control blurs with no next target; only a real move elsewhere counts as leaving.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          focusWithinRef.current = false
+        }
+      }}
+    >
+      <h2 id="access-requests-title" ref={headingRef} tabIndex={-1}>
+        Access requests
+      </h2>
+      <div role="status" aria-live="polite" className="access-sr-only">
+        {announcement}
       </div>
-    </div>
+      {loadState !== 'forbidden' && renderInviteForm()}
+      {inviteLink && (
+        <InviteLinkPanel
+          key={inviteLink.link}
+          info={inviteLink}
+          onDone={() => setInviteLink(null)}
+          announce={setAnnouncement}
+        />
+      )}
+      {renderBody()}
+    </section>
   )
 }
