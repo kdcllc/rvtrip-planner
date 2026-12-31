@@ -1,29 +1,34 @@
 .trip-selector-wrapper {
-  margin: 18px 0;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 160px;
+  max-width: 320px;
 }
 
 .trip-selector-container {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
   width: 100%;
 }
 
 .trip-selector-label {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-  font-weight: 600;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
 .trip-selector {
   position: relative;
-  width: auto;
-  min-width: 250px;
   flex: 1;
-  max-width: 400px;
+  min-width: 0;
+}
+
+.trip-selector-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .trip-selector-button {
@@ -62,7 +67,8 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  right: 0;
+  width: max(100%, 280px);
+  max-width: calc(100vw - 72px);
   z-index: 1000;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -198,7 +204,7 @@
 }
 
 .trip-selector-edit-input:focus {
-  outline: 2px solid var(--color-focus);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
   border-bottom-color: var(--color-accent);
 }
@@ -258,7 +264,7 @@
 }
 
 .trip-selector-input:focus {
-  outline: 2px solid var(--color-focus);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
   border-color: var(--color-accent);
   background: var(--color-surface);
@@ -285,4 +291,16 @@
 .trip-selector-create-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.trip-selector button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+@media (max-width: 768px) {
+  .trip-selector button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

@@ -116,7 +116,7 @@ export function TripSelector({
           className="trip-selector-button"
           onClick={() => setIsOpen(!isOpen)}
         >
-          {currentTrip ? currentTrip.name : 'No trips yet'}
+          <span className="trip-selector-name">{currentTrip ? currentTrip.name : 'No trips yet'}</span>
           <span className="trip-selector-arrow">{isOpen ? '▼' : '▶'}</span>
         </button>
 

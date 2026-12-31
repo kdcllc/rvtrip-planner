@@ -138,10 +138,12 @@ describe('admin trip editor', () => {
     expect(screen.getByText(/Editing owner@x.test's trip — changes save to their account/)).toBeTruthy()
     expect(screen.getByText("Costs shown are owner@x.test's saved estimates; their vehicle is locked.")).toBeTruthy()
     // The hidden outer planner keeps its own copies, so count only visible controls.
-    for (const name of ['📂 Load trip', 'Sign out', 'Admin', 'Sync']) {
+    for (const name of ['Sign out', 'Admin', 'Sync']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    expect(screen.getByRole('button', { name: 'Print / PDF' })).toBeTruthy()
+    await click('More actions')
+    expect(screen.queryByRole('menuitem', { name: 'Load trip' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Print / PDF' })).toBeTruthy()
     expect(screen.queryByText('Their trip', { selector: 'button *' })).toBeNull()
   })
 

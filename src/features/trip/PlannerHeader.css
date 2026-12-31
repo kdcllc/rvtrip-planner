@@ -6,19 +6,91 @@
   max-width: 100%;
 }
 
-/* The action row does not wrap on wide screens; let it while the prompt is open. */
-.hero-actions:has(.signout-prompt) {
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-appbar);
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--appbar-height);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 var(--space-2);
+}
+
+.app-bar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.app-bar-logo {
+  width: 32px;
+  height: 32px;
+}
+
+.app-bar .app-bar-name {
+  margin: 0;
+  font-size: var(--text-lg);
+  white-space: nowrap;
+}
+
+.app-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.app-bar-save-state {
+  display: grid;
+  place-items: center;
+}
+
+.app-bar-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-bar button:focus-visible,
+.app-bar-below button:focus-visible,
+.admin-edit-banner button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.app-bar-below {
+  display: flex;
+  flex: 1 1 100%;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Keeps the live region in the accessibility tree without adding a gap. */
+.app-bar-below:empty {
+  position: absolute;
 }
 
 .admin-edit-banner {
+  flex: 1 1 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3);
-  margin-bottom: var(--space-3);
   background: var(--color-accent-soft);
   border: 1px solid var(--color-accent);
   border-radius: var(--radius-md);
@@ -33,67 +105,6 @@
   min-height: 44px;
 }
 
-.hero-intro {
-  display: grid;
-  gap: 12px;
-  max-width: 640px;
-}
-
-.hero-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.brand {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.brand-logo {
-  width: clamp(40px, 4.6vw, 60px);
-  height: clamp(40px, 4.6vw, 60px);
-  flex: 0 0 auto;
-  border-radius: clamp(12px, 1.4vw, 16px);
-  background: var(--color-surface-strong);
-  border: 1px solid var(--color-accent-ring);
-  padding: clamp(6px, 0.9vw, 10px);
-  box-shadow: var(--shadow-md);
-}
-
-.brand-text {
-  display: grid;
-  gap: 4px;
-}
-
-.brand-text h1 {
-  line-height: 1.05;
-}
-
-.eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  font-size: var(--text-xs);
-  color: var(--color-accent-dark);
-  margin-bottom: 12px;
-}
-
-.hero-subtitle {
-  font-size: var(--text-lg);
-  color: var(--color-text-muted);
-  max-width: 560px;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 12px;
-  align-items: center;
-  margin-top: 18px;
-}
-
 .import-status {
   font-size: var(--text-sm);
   color: var(--color-text-muted);
@@ -104,44 +115,19 @@
   color: var(--color-danger-text);
 }
 
-.button-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.button-loading-spinner {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--color-accent-ring);
-  border-top-color: var(--color-accent-dark);
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 900px) {
-  .hero-actions {
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 600px) {
-  .brand {
-    align-items: flex-start;
+@media (max-width: 768px) {
+  /* Still announced as the page heading. */
+  .app-bar .app-bar-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  .brand-logo {
-    width: 44px;
-    height: 44px;
-    padding: 6px;
+  .app-bar-below button,
+  .admin-edit-banner button {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
