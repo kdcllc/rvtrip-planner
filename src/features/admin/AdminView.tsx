@@ -55,6 +55,12 @@ export function AdminView({
   }, [])
 
   const isEditing = editing !== null
+  const wasEditingRef = useRef(false)
+  useEffect(() => {
+    // Leaving the editor removes the focused control; return focus to the heading.
+    if (wasEditingRef.current && !isEditing) headingRef.current?.focus()
+    wasEditingRef.current = isEditing
+  }, [isEditing])
   useEffect(() => {
     if (isEditing) return
     const onKeyDown = (event: KeyboardEvent) => {

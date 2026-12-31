@@ -14,6 +14,8 @@ type StopEditingOptions = {
   currentStops: TripStop[]
   setTripsState: Dispatch<SetStateAction<TripsState>>
   clearStop: (stopId: string) => void
+  /** When false, stops are never geocoded or measured automatically. */
+  backfill?: boolean
 }
 
 export function useStopEditing({
@@ -21,6 +23,7 @@ export function useStopEditing({
   currentStops,
   setTripsState,
   clearStop,
+  backfill = true,
 }: StopEditingOptions) {
   const geocodingInFlight = useRef(false)
   const mountedRef = useRef(true)
@@ -197,7 +200,7 @@ export function useStopEditing({
   }, [currentStops])
 
   useEffect(() => {
-    if (geocodingInFlight.current) {
+    if (!backfill || geocodingInFlight.current) {
       return
     }
 
@@ -280,11 +283,11 @@ export function useStopEditing({
         )
         if (missed) setGeocodePass((n) => n + 1)
       })
-  }, [currentStops, updateStop, geocodePass])
+  }, [backfill, currentStops, updateStop, geocodePass])
 
   // Calculate distances for all consecutive stop pairs
   useEffect(() => {
-    if (!currentTrip || currentStops.length < 2 || !routesEnabled) {
+    if (!backfill || !currentTrip || currentStops.length < 2 || !routesEnabled) {
       return
     }
 
@@ -347,7 +350,7 @@ export function useStopEditing({
     }
 
     void calculateDistancesAsync()
-  }, [currentTrip, currentStops, routesEnabled, setTripsState])
+  }, [backfill, currentTrip, currentStops, routesEnabled, setTripsState])
 
   return { addStop, removeStop, updateStop, reorderStops }
 }

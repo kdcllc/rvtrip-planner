@@ -24,7 +24,7 @@ const initialState = {
 
 const onSignOut = vi.fn()
 
-function Harness() {
+function Harness({ adminEdit }: { adminEdit?: { owner: { email: string } } }) {
   const persistence = useTripsPersistence({
     initialState,
     initialVersions: { t1: 1 },
@@ -50,10 +50,11 @@ function Harness() {
         tripExports={{} as never}
         actions={{} as never}
         hasStops={false}
-        isAdmin={false}
+        isAdmin={adminEdit !== undefined}
         notice=""
         userEmail={null}
         onOpenVehicleSettings={vi.fn()}
+        adminEdit={adminEdit}
       />
     </>
   )
@@ -110,5 +111,25 @@ describe('PlannerHeader sign-out prompt', () => {
     expect(screen.queryByRole('button', { name: 'Retry save' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Sign out' })).toHaveFocus()
     expect(onSignOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('PlannerHeader admin edit mode', () => {
+  const adminEdit = { owner: { email: 'owner@x.test' } }
+  const exportsStub = ['Admin', 'Sign out', 'Sync', '📂 Load trip']
+
+  it('shows the banner and hides account-level controls', () => {
+    render(<Harness adminEdit={adminEdit} />)
+    expect(screen.getByRole('status').textContent).toContain("Editing owner@x.test's trip")
+    for (const name of exportsStub) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+  })
+
+  it('labels the failed-save prompt for leaving, not signing out', async () => {
+    render(<Harness adminEdit={adminEdit} />)
+    await click('edit')
+    await click('Done')
+    expect(screen.getByRole('button', { name: 'Leave anyway' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Sign out anyway' })).toBeNull()
   })
 })

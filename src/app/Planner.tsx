@@ -19,6 +19,8 @@ import { VersionLabel } from '../components/common/VersionLabel'
 import { FloatingActionButtons } from '../components/common/FloatingActionButtons'
 import { DeleteTripModal } from '../components/common/DeleteTripModal'
 import { AdminView } from '../features/admin/AdminView'
+import { AdminTripEditor } from '../features/admin/AdminTripEditor'
+import type { TripsApi } from '../services/storage/tripStorage'
 import { useTripExports } from '../features/trip/useTripExports'
 
 type PlannerProps = {
@@ -32,6 +34,10 @@ type PlannerProps = {
   onSessionExpired: () => void | Promise<void>
   onSignOut: () => void | Promise<void>
   userEmail: string | null
+  /** Where trips are saved; default is the signed-in user's own. Read once on mount. */
+  tripsApi?: TripsApi
+  /** Set while an admin edits another user's trip. */
+  adminEdit?: { owner: { id: string; email: string }; onExit: () => void }
 }
 
 export function Planner({
@@ -43,6 +49,8 @@ export function Planner({
   onSessionExpired,
   onSignOut,
   userEmail,
+  tripsApi,
+  adminEdit,
 }: PlannerProps) {
   const persistence = useTripsPersistence({
     initialState,
@@ -50,6 +58,7 @@ export function Planner({
     savedSelection,
     onSessionExpired,
     onSignOut,
+    tripsApi,
   })
   const {
     tripsState,
@@ -93,8 +102,14 @@ export function Planner({
     currentStops,
     setTripsState,
     clearStop,
+    backfill: !adminEdit,
   })
-  const pricing = useTripFuelPricing({ currentTrip, currentStops, setTripsState })
+  const pricing = useTripFuelPricing({
+    currentTrip,
+    currentStops,
+    setTripsState,
+    persistDerived: !adminEdit,
+  })
   const { tripVehicle, startState, gasPriceByState } = pricing
   const totals = useTripTotals(currentStops)
   const tripExports = useTripExports({
@@ -130,12 +145,37 @@ export function Planner({
   const [showVehicleSettings, setShowVehicleSettings] = useState(false)
   const isAdminOpen = isAdmin && showAdmin
   return (
-    <div className="app-shell">
+    // In admin mode this planner already sits inside the outer app shell.
+    <div
+      className={adminEdit ? undefined : 'app-shell'}
+      style={adminEdit ? { display: 'contents' } : undefined}
+    >
       {isAdminOpen ? (
         <AdminView
           currentUser={{ email: userEmail ?? '' }}
           onBack={() => setShowAdmin(false)}
           onSessionExpired={() => notifySessionExpired()}
+          renderTripEditor={({ owner, tripId, onExit }) => (
+            <AdminTripEditor
+              key={`${owner.id}:${tripId}`}
+              owner={owner}
+              tripId={tripId}
+              onExit={onExit}
+              onSessionExpired={() => notifySessionExpired()}
+              renderPlanner={(args) => (
+                <Planner
+                  {...args}
+                  savedSelection={args.initialState.currentTripId}
+                  notice=""
+                  isAdmin={false}
+                  userEmail={userEmail}
+                  onSessionExpired={onSessionExpired}
+                  // "Done" and "Leave anyway" leave the editor; they never sign out.
+                  onSignOut={args.adminEdit.onExit}
+                />
+              )}
+            />
+          )}
         />
       ) : null}
       {/* Hidden rather than unmounted, so the planner keeps its state while Admin is open. */}
@@ -149,6 +189,7 @@ export function Planner({
             isAdmin={isAdmin}
             notice={notice}
             userEmail={userEmail}
+            adminEdit={adminEdit}
             onOpenVehicleSettings={() => setShowVehicleSettings(true)}
           />
           <TripSummaryCard
@@ -157,6 +198,7 @@ export function Planner({
             totals={totals}
             pricing={pricing}
             onManageVehicles={() => setShowVehicleSettings(true)}
+            vehicleLocked={Boolean(adminEdit)}
           />
         </header>
 
@@ -204,13 +246,15 @@ export function Planner({
           gasPrice={startState ? gasPriceByState[startState] : undefined}
           onClose={() => setShowVehicleSettings(false)}
         />
-        <ImportTripModal
-          isOpen={showImportModal}
-          onImport={handleImportTrips}
-          onClose={() => setShowImportModal(false)}
-        />
+        {adminEdit ? null : (
+          <ImportTripModal
+            isOpen={showImportModal}
+            onImport={handleImportTrips}
+            onClose={() => setShowImportModal(false)}
+          />
+        )}
         <DeleteTripModal
-          isOpen={Boolean(pendingDeleteTripId)}
+          isOpen={!adminEdit && Boolean(pendingDeleteTripId)}
           tripName={
             pendingDeleteTripId
               ? tripsState.trips.find((t) => t.id === pendingDeleteTripId)?.name ?? 'Unknown trip'

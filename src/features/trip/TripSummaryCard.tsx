@@ -8,6 +8,8 @@ type TripSummaryCardProps = {
   totals: ReturnType<typeof useTripTotals>
   pricing: ReturnType<typeof useTripFuelPricing>
   onManageVehicles: () => void
+  /** When true, the trip's vehicle cannot be changed. */
+  vehicleLocked?: boolean
 }
 
 export function TripSummaryCard({
@@ -16,6 +18,7 @@ export function TripSummaryCard({
   totals,
   pricing,
   onManageVehicles,
+  vehicleLocked = false,
 }: TripSummaryCardProps) {
   const {
     tripTotalFuelCost,
@@ -62,6 +65,7 @@ export function TripSummaryCard({
               id="trip-vehicle-select"
               aria-label="Vehicle for this trip"
               value={selectedTripVehicleId}
+              disabled={vehicleLocked}
               onChange={(e) => setTripVehicle(e.target.value)}
             >
               {garage.vehicles.map((v) => (
@@ -79,6 +83,7 @@ export function TripSummaryCard({
               Manage
             </button>
           </div>
+          {vehicleLocked && <small>Locked while editing another user's trip</small>}
         </div>
       )}
       {tripTotalFuelCost > 0 && fuelPriceBasisLabel && (

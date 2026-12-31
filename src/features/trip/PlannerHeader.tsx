@@ -15,6 +15,8 @@ type PlannerHeaderProps = {
   notice: string
   userEmail: string | null
   onOpenVehicleSettings: () => void
+  /** Admin editing another user's trip: shows a banner and hides account-level controls. */
+  adminEdit?: { owner: { email: string } }
 }
 
 export function PlannerHeader({
@@ -26,6 +28,7 @@ export function PlannerHeader({
   notice,
   userEmail,
   onOpenVehicleSettings,
+  adminEdit,
 }: PlannerHeaderProps) {
   const {
     tripsState,
@@ -64,12 +67,47 @@ export function PlannerHeader({
   useEffect(() => {
     if (isPromptOpen) retrySaveRef.current?.focus()
   }, [isPromptOpen])
+  const isAdminEdit = adminEdit !== undefined
+  useEffect(() => {
+    if (isAdminEdit) signOutRef.current?.focus()
+  }, [isAdminEdit])
   const dismissSignOutPrompt = () => {
     cancelSignOut()
     signOutRef.current?.focus()
   }
   return (
     <div className="hero-intro">
+      {adminEdit ? (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 'var(--space-3)',
+            padding: 'var(--space-3)',
+            marginBottom: 'var(--space-3)',
+            background: 'var(--color-accent-soft)',
+            border: '1px solid var(--color-accent)',
+            borderRadius: 'var(--radius-md)',
+          }}
+        >
+          <div role="status" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+            <strong>Editing {adminEdit.owner.email}'s trip — changes save to their account</strong>
+            <div>Costs shown are {adminEdit.owner.email}'s saved estimates; their vehicle is locked.</div>
+          </div>
+          {/* Takes the sign-out button's ref: same flush-then-leave flow and focus return. */}
+          <button
+            className="ghost"
+            type="button"
+            style={{ minHeight: 44 }}
+            ref={signOutRef}
+            onClick={() => void handleSignOutClick()}
+          >
+            Done
+          </button>
+        </div>
+      ) : null}
       <div className="hero-header">
         <div className="brand">
           <img
@@ -91,16 +129,18 @@ export function PlannerHeader({
         Add each stop with dates, and the planner will map your route and
         pull forecasts for the days you are there.
       </p>
-      <div className="trip-selector-wrapper">
-        <TripSelector
-          tripsState={tripsState}
-          onSelectTrip={handleSelectTrip}
-          onCreateTrip={handleCreateTrip}
-          onRequestDelete={handleRequestDeleteTrip}
-          onRenameTrip={handleRenameTrip}
-          onDownloadTrip={handleDownloadTrip}
-        />
-      </div>
+      {adminEdit ? null : (
+        <div className="trip-selector-wrapper">
+          <TripSelector
+            tripsState={tripsState}
+            onSelectTrip={handleSelectTrip}
+            onCreateTrip={handleCreateTrip}
+            onRequestDelete={handleRequestDeleteTrip}
+            onRenameTrip={handleRenameTrip}
+            onDownloadTrip={handleDownloadTrip}
+          />
+        </div>
+      )}
       <div className="hero-actions">
         <button className="ghost" type="button" onClick={exportTrips}>
           💾 Save trip
@@ -113,13 +153,15 @@ export function PlannerHeader({
         >
           ⬇️ Download all trips
         </button>
-        <button
-          className="ghost"
-          type="button"
-          onClick={() => setShowImportModal(true)}
-        >
-          📂 Load trip
-        </button>
+        {adminEdit ? null : (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => setShowImportModal(true)}
+          >
+            📂 Load trip
+          </button>
+        )}
         <button
           className="ghost"
           type="button"
@@ -151,7 +193,7 @@ export function PlannerHeader({
         >
           ⛽ Vehicle Settings
         </button>
-        {isAdmin ? (
+        {isAdmin && !adminEdit ? (
           <button
             className="ghost"
             type="button"
@@ -160,15 +202,17 @@ export function PlannerHeader({
             Admin
           </button>
         ) : null}
-        <button
-          className="ghost"
-          type="button"
-          onClick={() => void handleSignOutClick()}
-          title={userEmail ?? undefined}
-          ref={signOutRef}
-        >
-          Sign out
-        </button>
+        {adminEdit ? null : (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => void handleSignOutClick()}
+            title={userEmail ?? undefined}
+            ref={signOutRef}
+          >
+            Sign out
+          </button>
+        )}
         {signOutPrompt ? (
           <div
             className="signout-prompt"
@@ -189,23 +233,25 @@ export function PlannerHeader({
               Retry save
             </button>
             <button className="ghost" type="button" onClick={() => void signOutAnyway()}>
-              Sign out anyway
+              {adminEdit ? 'Leave anyway' : 'Sign out anyway'}
             </button>
             <button className="ghost" type="button" onClick={dismissSignOutPrompt}>
               Cancel
             </button>
           </div>
         ) : null}
-        <button
-          className="ghost"
-          type="button"
-          onClick={() => void syncTrips('manual')}
-          disabled={isSyncing}
-          aria-busy={isSyncing}
-          title="Load your latest trips from the server"
-        >
-          {isSyncing ? 'Syncing…' : 'Sync'}
-        </button>
+        {adminEdit ? null : (
+          <button
+            className="ghost"
+            type="button"
+            onClick={() => void syncTrips('manual')}
+            disabled={isSyncing}
+            aria-busy={isSyncing}
+            title="Load your latest trips from the server"
+          >
+            {isSyncing ? 'Syncing…' : 'Sync'}
+          </button>
+        )}
         {syncMessage ? <span className="import-status" role="status">{syncMessage}</span> : null}
         {notice ? <span className="import-status" role="status">{notice}</span> : null}
         {saveBanner.kind === 'waking' ? (

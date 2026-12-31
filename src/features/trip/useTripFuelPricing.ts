@@ -24,9 +24,16 @@ type Params = {
   currentTrip: Trip | null | undefined
   currentStops: TripStop[]
   setTripsState: ReturnType<typeof useTripsPersistence>['setTripsState']
+  /** When false, recalculated fuel costs are never written into the trip. */
+  persistDerived?: boolean
 }
 
-export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }: Params) {
+export function useTripFuelPricing({
+  currentTrip,
+  currentStops,
+  setTripsState,
+  persistDerived = true,
+}: Params) {
   const { garage, debouncedGarage } = useVehicleSettingsContext()
   useVehicleProfileSync()
   const [gasPriceByState, setGasPriceByState] = useState<
@@ -159,7 +166,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
 
   // Recalculate fuel costs when stops, MPG, fuel type or prices change
   useEffect(() => {
-    if (!currentTrip || stopPrices.size === 0) {
+    if (!persistDerived || !currentTrip || stopPrices.size === 0) {
       return
     }
 
@@ -199,7 +206,7 @@ export function useTripFuelPricing({ currentTrip, currentStops, setTripsState }:
         trips: updatedTrips,
       }
     })
-  }, [stopPrices, currentTrip, tripVehicleMpg, setTripsState])
+  }, [persistDerived, stopPrices, currentTrip, tripVehicleMpg, setTripsState])
 
   return {
     garage,

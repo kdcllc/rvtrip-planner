@@ -21,7 +21,7 @@ const stop = (id: string, over: Partial<TripStop> = {}) =>
     startDate: '2026-06-01', endDate: '2026-06-02', status: 'ready', ...over,
   }) as TripStop
 
-const setup = (stops: TripStop[]) => {
+const setup = (stops: TripStop[], backfill?: boolean) => {
   const initial = {
     currentTripId: 't1',
     trips: [{ id: 't1', name: 'T', stops, updatedAt: 'old' }],
@@ -31,7 +31,7 @@ const setup = (stops: TripStop[]) => {
     const [state, setTripsState] = useState(initial)
     const currentTrip = state.trips[0]
     const editing = useStopEditing({
-      currentTrip, currentStops: currentTrip.stops, setTripsState, clearStop,
+      currentTrip, currentStops: currentTrip.stops, setTripsState, clearStop, backfill,
     })
     return { state, ...editing }
   })
@@ -139,5 +139,19 @@ describe('useStopEditing', () => {
     await waitFor(() =>
       expect(view.current().stops[1].distanceFromPreviousMeters).toBe(4200),
     )
+  })
+
+  it('neither geocodes nor measures when backfill is off', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    const view = setup(
+      [stop('a'), stop('b'), stop('c', { location: undefined, status: 'idle' })],
+      false,
+    )
+    await act(async () => {})
+    expect(geocodeAddress).not.toHaveBeenCalled()
+    expect(computeRoute).not.toHaveBeenCalled()
+    expect(view.current().updatedAt).toBe('old')
+    act(() => view.result.current.removeStop('a'))
+    expect(view.ids()).toEqual(['b', 'c'])
   })
 })
