@@ -124,6 +124,21 @@ describe('Planner layout', () => {
     expect((map.renders[0] as MapProps).padding?.bottom).toBe(168)
   })
 
+  it('mobile: the map bottom padding follows the sheet snap', () => {
+    mobile = true
+    renderPlanner()
+    const bottom = () => lastMapProps().padding?.bottom
+    expect(bottom()).toBe(168)
+    fireEvent.click(handle()!)
+    // jsdom innerHeight is 768: half of it, plus 16px pin clearance.
+    expect(bottom()).toBe(400)
+    fireEvent.click(handle()!)
+    expect(sheet()).toHaveClass('bottom-sheet--full')
+    expect(bottom()).toBe(168)
+    fireEvent.click(handle()!)
+    expect(bottom()).toBe(168)
+  })
+
   it('mobile: Add stop opens the drawer in the overlay container without moving the sheet', () => {
     mobile = true
     const { container } = renderPlanner()

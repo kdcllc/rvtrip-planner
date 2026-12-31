@@ -91,6 +91,20 @@ describe('BottomSheet sheet variant', () => {
     expect(screen.getByRole('textbox', { name: 'Note' }).closest('[inert]')).toBeNull()
   })
 
+  it('scrolls peek content and body together at half, from the top again at peek', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(handle())
+    const body = screen.getByRole('textbox', { name: 'Note' }).parentElement!
+    expect(body.closest('[inert], [aria-hidden]')).toBeNull()
+    const scroller = body.parentElement!
+    expect(scroller.className).toBe('bottom-sheet__scroll')
+    expect(screen.getByText('Summary').parentElement!.parentElement).toBe(scroller)
+    scroller.scrollTop = 50
+    await user.keyboard('{Home}')
+    expect(scroller.scrollTop).toBe(0)
+  })
+
   // jsdom window.innerHeight is 768: visible heights are 120 / 384 / 712.
   it('snaps to the nearest snap after a slow drag, ignoring the trailing click', () => {
     render(<Harness />)

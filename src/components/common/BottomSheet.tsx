@@ -1,5 +1,5 @@
 import './BottomSheet.css'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import type { BottomSheetProps, SheetSnap } from '../../features/trip/layoutTypes'
 import { SHEET_SNAPS } from '../../config/layout'
@@ -51,6 +51,12 @@ export function BottomSheet({
   const drag = useRef<Drag | null>(null)
   const suppressClick = useRef(false)
   const [dragY, setDragY] = useState<number | null>(null)
+
+  // At peek the scroller is clipped, so it must start at the top again.
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (collapsed && scrollerRef.current) scrollerRef.current.scrollTop = 0
+  }, [collapsed])
 
   const change = (next: SheetSnap) => {
     if (next !== snap) onSnapChange(next)
@@ -164,9 +170,11 @@ export function BottomSheet({
           <span className="bottom-sheet__grip" aria-hidden="true" />
         </button>
       ) : null}
-      <div className="bottom-sheet__peek">{peekContent}</div>
-      <div className="bottom-sheet__body" inert={collapsed} aria-hidden={collapsed || undefined}>
-        {children}
+      <div className="bottom-sheet__scroll" ref={scrollerRef}>
+        <div className="bottom-sheet__peek">{peekContent}</div>
+        <div className="bottom-sheet__body" inert={collapsed} aria-hidden={collapsed || undefined}>
+          {children}
+        </div>
       </div>
     </aside>
   )

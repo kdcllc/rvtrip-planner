@@ -68,13 +68,13 @@
   border: 1px solid rgba(184, 101, 40, 0.2);
 }
 
-.summary-label {
+.trip-print .summary-label {
   font-size: 0.8rem;
   color: #6b7280;
   margin-bottom: 4px;
 }
 
-.summary-value {
+.trip-print .summary-value {
   font-size: 1.1rem;
   font-weight: 600;
   margin: 0;
@@ -129,12 +129,12 @@
   font-size: 0.9rem;
 }
 
-.muted {
+.trip-print .muted {
   color: #6b7280;
 }
 
-.dates,
-.times {
+.trip-print .dates,
+.trip-print .times {
   color: #6b7280;
   font-size: 0.85rem;
 }

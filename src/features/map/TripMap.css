@@ -125,3 +125,22 @@
     gap: 12px;
   }
 }
+
+@media (max-width: 768px) {
+  .map-route-button {
+    min-height: 44px;
+  }
+
+  .maplibregl-ctrl button,
+  .maplibregl-ctrl .maplibregl-ctrl-attrib-button {
+    min-width: 44px;
+    min-height: 44px;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    min-height: 44px;
+    padding-right: 48px;
+  }
+}

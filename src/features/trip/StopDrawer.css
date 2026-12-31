@@ -502,7 +502,20 @@
   }
 }
 
+/* Touch targets */
+@media (max-width: 768px) {
+  .stop-drawer-footer button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Prevent scrolling on body when drawer is open */
 body.drawer-open {
   overflow: hidden;
+}
+
+/* The campsite panel is tinted, where muted text falls below 4.5:1 in dark mode. */
+.stop-drawer-content .campsite-search-section .muted {
+  color: var(--color-text);
 }

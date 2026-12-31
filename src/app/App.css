@@ -123,3 +123,48 @@
     --sidebar-width: 320px;
   }
 }
+
+/* Mobile: a compact summary, so the half sheet still has room for a stop row. */
+.planner-layout--mobile .planner-peek-add {
+  margin-bottom: var(--space-1);
+}
+
+.planner-layout--mobile .trip-summary {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1);
+  padding-bottom: 0;
+}
+
+.planner-layout--mobile .trip-summary > * {
+  grid-column: 1 / -1;
+}
+
+.planner-layout--mobile .trip-summary > .trip-summary-vehicle {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.planner-layout--mobile .trip-summary > .trip-summary-disclosure {
+  grid-column: 2;
+  gap: var(--space-1);
+}
+
+/* Hidden to save room; the select is named by its aria-label. */
+.planner-layout--mobile .trip-summary-vehicle > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.planner-layout--mobile .trip-summary-vehicle-controls {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.planner-layout--mobile .trip-summary-vehicle-controls select {
+  flex: 1;
+  min-width: 0;
+}

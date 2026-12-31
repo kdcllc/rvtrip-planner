@@ -31,7 +31,15 @@ import { useTripExports } from '../features/trip/useTripExports'
 const MOBILE_PEEK_PX = 168
 // Module constants: the map needs its padding from the first render, with a stable identity.
 const DESKTOP_MAP_PADDING = { top: 60, right: 60, bottom: 60, left: 60 }
-const MOBILE_MAP_PADDING = { top: 40, right: 40, bottom: MOBILE_PEEK_PX, left: 40 }
+// The right side clears the 44px zoom buttons.
+const MOBILE_MAP_PADDING = { top: 40, right: 70, bottom: MOBILE_PEEK_PX, left: 40 }
+// At half the sheet covers the lower half of the window; the extra keeps a whole pin
+// (26px, anchored at its centre) above it. At full the map is hidden: peek padding applies.
+const MAP_PIN_CLEARANCE_PX = 16
+const halfSheetMapPadding = () => ({
+  ...MOBILE_MAP_PADDING,
+  bottom: window.innerHeight / 2 + MAP_PIN_CLEARANCE_PX,
+})
 const MOBILE_LAYOUT_STYLE = { '--sheet-peek-height': `${MOBILE_PEEK_PX}px` } as CSSProperties
 
 type PlannerProps = {
@@ -184,6 +192,10 @@ export function Planner({
   const isAdminOpen = isAdmin && showAdmin
   const isMobile = useMediaQuery(MEDIA.mobile)
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>('peek')
+  const mobileMapPadding = useMemo(
+    () => (sheetSnap === 'half' ? halfSheetMapPadding() : MOBILE_MAP_PADDING),
+    [sheetSnap],
+  )
   // State, not a ref: TripForm must re-render once the drawer's portal target exists.
   const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null)
   // Only the mobile sheet can hide content below its peek fold.
@@ -332,7 +344,7 @@ export function Planner({
           <main className="planner-map">
             <TripMap
               stops={currentStops}
-              padding={isMobile ? MOBILE_MAP_PADDING : DESKTOP_MAP_PADDING}
+              padding={isMobile ? mobileMapPadding : DESKTOP_MAP_PADDING}
               onBoundsChange={setMapBounds}
               onStopHover={handleStopHover}
               onStopDoubleClick={revealStop}

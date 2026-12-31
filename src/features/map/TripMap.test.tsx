@@ -131,6 +131,30 @@ describe('TripMap layout padding', () => {
   })
 })
 
+describe('TripMap refit on padding change', () => {
+  const moved = { ...padding, bottom: 200 }
+
+  it('fits the stops again with the new padding', async () => {
+    const { map, rerender } = await renderReady({ stops: two, padding })
+    map.fitBounds.mockClear()
+    rerender(<TripMap stops={two} padding={moved} />)
+    expect(map.fitBounds).toHaveBeenCalledTimes(1)
+    expect(map.fitBounds).toHaveBeenLastCalledWith(expect.anything(), { padding: moved, duration: 0 })
+  })
+
+  it.each([
+    ['a user gesture', { originalEvent: {} }, 0],
+    ['a programmatic move', {}, 1],
+  ])('padding change after %s', async (_, event, calls) => {
+    const { map, rerender } = await renderReady({ stops: two, padding })
+    const movestart = map.on.mock.calls.find(([name]) => name === 'movestart')![1]
+    movestart(event)
+    map.fitBounds.mockClear()
+    rerender(<TripMap stops={two} padding={moved} />)
+    expect(map.fitBounds).toHaveBeenCalledTimes(calls)
+  })
+})
+
 describe('TripMap resizing', () => {
   it('resizes the map when the container changes and disconnects on unmount', async () => {
     const { map, unmount } = await renderReady({ stops: [] })

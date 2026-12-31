@@ -16,6 +16,7 @@ import {
 } from '../../services/maps/mapUtils'
 import { buildStopPopupContent } from './stopPopupContent'
 import { mapSummary } from './mapSummary'
+import { MEDIA } from '../../config/layout'
 import type { TripMapLayoutProps } from '../trip/layoutTypes'
 
 type TripMapProps = TripMapLayoutProps & {
@@ -41,6 +42,30 @@ const paddingOffset = (
   (padding.top - padding.bottom) / 2,
 ]
 
+// Puts the located stops inside the unpadded area.
+const fitStops = (
+  map: maplibregl.Map,
+  stops: TripStop[],
+  padding: TripMapLayoutProps['padding']
+) => {
+  const points = stops.flatMap((stop): [number, number][] =>
+    stop.location ? [[stop.location.lng, stop.location.lat]] : []
+  )
+  if (points.length === 1) {
+    const [center] = points
+    if (padding) {
+      map.easeTo({ center, zoom: 8, offset: paddingOffset(padding), duration: 0 })
+    } else {
+      map.setCenter(center)
+      map.setZoom(8)
+    }
+  } else if (points.length > 1) {
+    const bounds = new maplibregl.LngLatBounds()
+    points.forEach((point) => bounds.extend(point))
+    map.fitBounds(bounds, { padding: padding ?? DEFAULT_FIT_PADDING, duration: 0 })
+  }
+}
+
 export const TripMap = ({
   stops,
   onBoundsChange,
@@ -52,6 +77,7 @@ export const TripMap = ({
 }: TripMapProps) => {
   const summaryId = useId()
   const paddingRef = useRef(padding)
+  const userMovedRef = useRef(false)
   const [routesEnabled, setRoutesEnabled] = useRoutesEnabled()
   const mapRef = useRef<maplibregl.Map | null>(null)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
@@ -90,7 +116,18 @@ export const TripMap = ({
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
       map.on('load', () => {
+        // On mobile the expanded attribution would cover pins; MapLibre opens it by default.
+        if (window.matchMedia?.(MEDIA.mobile).matches) {
+          const attribution = mapContainerRef.current?.querySelector('.maplibregl-ctrl-attrib')
+          attribution?.classList.remove('maplibregl-compact-show')
+          attribution?.removeAttribute('open')
+        }
         setMapReady(true)
+      })
+
+      // Only the user's own gestures and controls carry originalEvent.
+      map.on('movestart', (event) => {
+        if (event?.originalEvent) userMovedRef.current = true
       })
 
       map.on('error', () => {
@@ -133,6 +170,15 @@ export const TripMap = ({
   useEffect(() => {
     paddingRef.current = padding
   }, [padding])
+
+  // When the covered area changes (the mobile sheet moved), fit the stops again,
+  // unless the user has moved the map since the last fit.
+  const fittedBottomRef = useRef(padding?.bottom)
+  useEffect(() => {
+    if (fittedBottomRef.current === padding?.bottom) return
+    fittedBottomRef.current = padding?.bottom
+    if (mapReady && mapRef.current && !userMovedRef.current) fitStops(mapRef.current, stopsRef.current, padding)
+  }, [mapReady, padding])
 
   useEffect(() => {
     if (!mapReady || !mapRef.current) {
@@ -403,20 +449,8 @@ export const TripMap = ({
 
     void calculateRoutes()
 
-    if (validStops.length === 1) {
-      const stop = validStops[0]
-      if (stop.location) {
-        const center: [number, number] = [stop.location.lng, stop.location.lat]
-        if (paddingRef.current) {
-          map.easeTo({ center, zoom: 8, offset: paddingOffset(paddingRef.current), duration: 0 })
-        } else {
-          map.setCenter(center)
-          map.setZoom(8)
-        }
-      }
-    } else if (validStops.length > 1) {
-      map.fitBounds(bounds, { padding: paddingRef.current ?? DEFAULT_FIT_PADDING, duration: 0 })
-    }
+    fitStops(map, validStops, paddingRef.current)
+    userMovedRef.current = false
 
     return () => {
       clearPopupCloseTimeout()
@@ -548,6 +582,7 @@ export const TripMap = ({
             Route calculation is disabled by default to reduce API costs. Click below to enable route visualization.
           </p>
           <button
+            className="map-route-button"
             onClick={handleEnableRoutes}
             style={{
               padding: '10px 20px',

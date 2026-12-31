@@ -78,22 +78,19 @@
   background: var(--color-border-strong);
 }
 
-.bottom-sheet--sheet .bottom-sheet__peek {
-  flex: 0 1 auto;
+.bottom-sheet--sheet .bottom-sheet__scroll {
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.bottom-sheet--sheet .bottom-sheet__body {
-  flex: 1 1 30%;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.bottom-sheet--peek:not(.bottom-sheet--dragging) .bottom-sheet__scroll {
+  overflow: hidden;
 }
 
 /* At half, the lower part of the sheet is off screen; keep the scroll area above it. */
-.bottom-sheet--half .bottom-sheet__body {
+.bottom-sheet--half .bottom-sheet__scroll {
   margin-bottom: calc(50dvh - var(--appbar-height));
 }
 

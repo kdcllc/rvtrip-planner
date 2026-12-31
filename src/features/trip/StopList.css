@@ -377,7 +377,8 @@
     align-items: center;
   }
 
-  .maps-controls-left button {
+  .maps-controls-left button,
+  .stop-add {
     min-height: 44px;
   }
 }
@@ -403,5 +404,69 @@
 
   .action-icon-button:active {
     transform: scale(0.95);
+  }
+}
+
+/* Mobile: compact header and cards, so one stop row fits in the half sheet. */
+@media (max-width: 768px) {
+  .form-wrap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .form-wrap > * {
+    grid-column: 1 / -1;
+  }
+
+  .form-wrap > .panel-header {
+    grid-column: 1;
+    align-self: center;
+    margin: 0;
+  }
+
+  .form-wrap > .panel-header h2 {
+    margin: 0;
+    font-size: var(--text-base);
+  }
+
+  /* The selection bar beside the heading already counts the stops. */
+  .form-wrap > .panel-header p,
+  .form-wrap > .panel-header .stop-header-actions {
+    display: none;
+  }
+
+  .form-wrap > .maps-control-bar {
+    grid-column: 2;
+    justify-self: end;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .stop-card {
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .stop-card h3 {
+    margin: 0;
+    font-size: var(--text-md);
+    line-height: 1.3;
+  }
+
+  .stop-card .dates {
+    margin: 0;
+    line-height: 1.3;
+  }
+
+  .stop-badges {
+    margin-top: 0;
+  }
+
+  .stop-marker {
+    margin-top: var(--space-1);
   }
 }
