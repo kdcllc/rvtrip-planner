@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { StopDrawer } from './StopDrawer'
 import type { StopFormValues, StopFormValidationState } from './StopFormFields'
 import type { TripStop } from '../../domain/trip/types'
 
@@ -347,5 +349,39 @@ describe('StopDrawer Form Layout & Styling', () => {
       expect(stop.confirmationNumber).toBeUndefined()
       expect(stop.siteNumber).toBeUndefined()
     })
+  })
+})
+
+describe('StopDrawer delete prompt', () => {
+  it('shows a single Cancel and hides Save until the prompt closes', () => {
+    render(
+      <StopDrawer
+        isOpen
+        mode="edit"
+        stop={null}
+        predictions={[]}
+        validationState={{ status: 'idle', predictionStatus: 'idle', message: '', lastValidatedAddress: '' }}
+        error=""
+        formValues={{}}
+        isDirty={false}
+        isNoteOverLimit={false}
+        onFieldChange={vi.fn()}
+        onSelectPrediction={vi.fn()}
+        onGenerateSourceUrl={vi.fn()}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete stop' }))
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText('Delete this stop?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete stop' })).toHaveFocus()
   })
 })

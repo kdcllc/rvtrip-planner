@@ -261,25 +261,27 @@ const StopDrawerPanel = ({
               </div>
             )}
           </div>
-          <div className="footer-actions-right">
-            <button
-              className="ghost"
-              type="button"
-              onClick={onCancel}
-            >
-              Cancel
-            </button>
-            <button
-              className="primary"
-              type="button"
-              onClick={onSave}
-              disabled={isNoteOverLimit}
-              aria-disabled={isNoteOverLimit}
-              aria-describedby={isNoteOverLimit ? 'stop-notes-limit' : undefined}
-            >
-              {mode === 'add' ? 'Add Stop' : 'Save Changes'}
-            </button>
-          </div>
+          {prompt !== 'delete' && (
+            <div className="footer-actions-right">
+              <button
+                className="ghost"
+                type="button"
+                onClick={onCancel}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                type="button"
+                onClick={onSave}
+                disabled={isNoteOverLimit}
+                aria-disabled={isNoteOverLimit}
+                aria-describedby={isNoteOverLimit ? 'stop-notes-limit' : undefined}
+              >
+                {mode === 'add' ? 'Add Stop' : 'Save Changes'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>
