@@ -3,8 +3,8 @@
 import type { AdminAuditAction, AdminUserTripsResponse } from '../contract/admin'
 import type { VersionedTrip } from '../contract/api'
 import type { Trip } from '../contract/trip'
-import { listTrips, saveTrip } from './trips'
-import type { PutResult, TripsRepository } from './trips'
+import { conflict, listAllTrips, saveTrip } from './trips'
+import type { PutResult, TripsRepository, UnreadableTrip } from './trips'
 
 export type AdminTripsDeps = {
   trips: TripsRepository
@@ -17,11 +17,13 @@ export type AdminTripsDeps = {
 export type AdminTripFailure =
   | { ok: false; status: 404; code: 'NOT_FOUND'; missing: 'user' | 'trip' }
   | { ok: false; status: 400; code: 'CONFIRMATION_MISMATCH' }
+  | { ok: false; status: 422; code: 'UNREADABLE_TRIP' }
 export type AdminTripResult<T> = { ok: true; value: T } | AdminTripFailure
 
 const NO_USER: AdminTripFailure = { ok: false, status: 404, code: 'NOT_FOUND', missing: 'user' }
 const NO_TRIP: AdminTripFailure = { ok: false, status: 404, code: 'NOT_FOUND', missing: 'trip' }
 const MISMATCH: AdminTripFailure = { ok: false, status: 400, code: 'CONFIRMATION_MISMATCH' }
+const UNREADABLE: AdminTripFailure = { ok: false, status: 422, code: 'UNREADABLE_TRIP' }
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const done = <T>(value: T): AdminTripResult<T> => ({ ok: true, value })
@@ -30,9 +32,14 @@ async function findOwner(deps: AdminTripsDeps, userId: string) {
   return GUID.test(userId) ? deps.findUser(userId) : null
 }
 
-async function findTrip(deps: AdminTripsDeps, userId: string, tripId: string): Promise<VersionedTrip | null> {
-  const { trips } = await listTrips(deps.trips, userId)
-  return trips.find((t) => t.trip.id === tripId) ?? null
+type FoundTrip = { readable: VersionedTrip } | { unreadable: UnreadableTrip }
+
+async function findTrip(deps: AdminTripsDeps, userId: string, tripId: string): Promise<FoundTrip | null> {
+  const { trips, unreadable } = await listAllTrips(deps.trips, userId)
+  const readable = trips.find((t) => t.trip.id === tripId)
+  if (readable) return { readable }
+  const broken = unreadable.find((t) => t.id === tripId)
+  return broken ? { unreadable: broken } : null
 }
 
 export async function viewUserTrips(
@@ -41,13 +48,14 @@ export async function viewUserTrips(
 ): Promise<AdminTripResult<AdminUserTripsResponse>> {
   const owner = await findOwner(deps, userId)
   if (!owner) return NO_USER
-  const live = await listTrips(deps.trips, userId)
+  const { unreadable, ...live } = await listAllTrips(deps.trips, userId)
   const deleted = await deps.trips.listDeleted(userId)
   await deps.audit('view_trips', { userId })
   return done({
     ...live,
     owner: { id: owner.id, email: owner.email },
     deletedTrips: deleted.map(({ tripId, name, deletedAt }) => ({ id: tripId, name, deletedAt })),
+    unreadableTrips: unreadable,
   })
 }
 
@@ -59,11 +67,15 @@ export async function viewUserTrip(
   if (!(await findOwner(deps, userId))) return NO_USER
   const found = await findTrip(deps, userId, tripId)
   if (!found) return NO_TRIP
+  if (!('readable' in found)) return UNREADABLE
   await deps.audit('view_trip', { userId, tripId })
-  return done(found)
+  return done(found.readable)
 }
 
-/** Audit first, so an unaudited change is never applied. The owner's selection is left alone. */
+/**
+ * A stale save writes no audit row. Otherwise audit first, so an unaudited change is never applied
+ * (a save that loses a race after the check still leaves its row). The owner's selection is left alone.
+ */
 export async function editUserTrip(
   deps: AdminTripsDeps,
   userId: string,
@@ -71,7 +83,10 @@ export async function editUserTrip(
   baseVersion: number | null,
 ): Promise<AdminTripResult<PutResult>> {
   if (!(await findOwner(deps, userId))) return NO_USER
-  const detail = `version ${(baseVersion ?? 0) + 1}`
+  const current = await deps.trips.findRow(userId, trip.id)
+  const stale = baseVersion === null ? Boolean(current) : current?.version !== baseVersion
+  if (stale) return done(await conflict(deps.trips, userId, trip.id))
+  const detail = `attempted, version ${(baseVersion ?? 0) + 1}`
   await deps.audit('edit_trip', { userId, tripId: trip.id, detail })
   return done(await saveTrip(deps.trips, userId, trip, baseVersion))
 }
@@ -86,7 +101,9 @@ export async function deleteUserTrip(
   if (!(await findOwner(deps, userId))) return NO_USER
   const found = await findTrip(deps, userId, tripId)
   if (!found) return NO_TRIP
-  if (confirmName.trim() !== found.trip.name.trim()) return MISMATCH
+  // An unreadable trip with no readable name is confirmed by its id.
+  const expected = 'readable' in found ? found.readable.trip.name : (found.unreadable.name ?? tripId)
+  if (confirmName.trim() !== expected.trim()) return MISMATCH
   await deps.audit('delete_trip', { userId, tripId })
   return (await deps.trips.softRemove(userId, tripId)) ? done(null) : NO_TRIP
 }

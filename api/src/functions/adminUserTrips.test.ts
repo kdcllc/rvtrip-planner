@@ -29,13 +29,13 @@ import {
   adminPutUserTrip,
   adminRestoreUserTrip,
 } from './adminUserTrips'
-import { putTrip } from './trips'
+import { MAX_BODY_BYTES, putTrip } from './trips'
 
 process.env.APP_BASE_URL = 'https://app.example.com'
 const ADMIN = { id: '00000000-0000-0000-0000-00000000000a', email: 'a@x.y', isAdmin: true }
 const PAT = '00000000-0000-0000-0000-00000000000c'
 const trip = { id: 't1', name: 'Alaska', stops: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' }
-const row = { data: JSON.stringify(trip), version: 2 }
+const row = { tripId: 't1', data: JSON.stringify(trip), version: 2 }
 const mutations = [adminPutUserTrip, adminDeleteUserTrip, adminRestoreUserTrip]
 const handlers = [adminListUserTrips, adminGetUserTrip, ...mutations]
 
@@ -59,6 +59,7 @@ beforeEach(() => {
   h.requireAdmin.mockResolvedValue(ADMIN)
   h.admin.getUser.mockResolvedValue({ id: PAT, email: 'pat@x.y' })
   h.trips.listRows.mockResolvedValue([row])
+  h.trips.findRow.mockResolvedValue(row)
   h.trips.listDeleted.mockResolvedValue([])
 })
 
@@ -90,7 +91,10 @@ describe('admin user trips routes', () => {
     const mine = await adminPutUserTrip(req())
     expect(mine.status).toBe(409)
     expect(mine).toEqual(await putTrip(req()))
-    expect(h.trips.replace.mock.calls[0]).toEqual(h.trips.replace.mock.calls[1])
+    // The admin route sees the stale version before writing; only the user route reaches the update.
+    expect(h.trips.replace).toHaveBeenCalledTimes(1)
+    expect(h.trips.replace).toHaveBeenCalledWith(PAT, 't1', row.data, 1)
+    expect(h.admin.insertAudit).not.toHaveBeenCalled()
   })
 
   it('saves under the target user, and rejects a path/body id mismatch', async () => {
@@ -100,6 +104,35 @@ describe('admin user trips routes', () => {
     const res = await adminPutUserTrip(mkReq({ body: { trip: { ...trip, id: 't2' }, baseVersion: 2 } }))
     expect(res).toMatchObject({ status: 400, jsonBody: { code: 'INVALID_BODY' } })
     expect(h.trips.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['declared', (req: { headers: unknown }) => {
+      req.headers = {
+        get: (n: string) =>
+          ({ 'content-length': String(MAX_BODY_BYTES + 1), origin: 'https://app.example.com', cookie: 'csrf_token=abc', 'x-csrf-token': 'abc' })[n.toLowerCase()] ?? null,
+      }
+    }],
+    ['actual', (req: { text?: unknown }) => {
+      req.text = async () => ' '.repeat(MAX_BODY_BYTES + 1)
+    }],
+  ])('rejects an oversize PUT by %s size with 413', async (_name, enlarge) => {
+    const req = mkReq({ body: { trip, baseVersion: 2 } })
+    enlarge(req)
+    expect(await adminPutUserTrip(req)).toMatchObject({ status: 413, jsonBody: { code: 'PAYLOAD_TOO_LARGE' } })
+    expect(h.trips.replace).not.toHaveBeenCalled()
+    expect(h.admin.insertAudit).not.toHaveBeenCalled()
+  })
+
+  it('lists, refuses to preview and deletes an unreadable trip', async () => {
+    h.trips.listRows.mockResolvedValue([{ tripId: 't1', data: '{', version: 1 }])
+    h.trips.softRemove.mockResolvedValue(true)
+    expect((await adminListUserTrips(mkReq())).jsonBody).toMatchObject({
+      trips: [],
+      unreadableTrips: [{ id: 't1', name: null }],
+    })
+    expect(await adminGetUserTrip(mkReq())).toMatchObject({ status: 422, jsonBody: { code: 'UNREADABLE_TRIP' } })
+    expect((await adminDeleteUserTrip(mkReq({ body: { confirmName: 't1' } }))).status).toBe(200)
   })
 
   it('soft-deletes after a typed confirmation and writes the audit row', async () => {

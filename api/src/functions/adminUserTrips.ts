@@ -13,6 +13,7 @@ import { MAX_ID_LENGTH } from '../contract/constants'
 import { formatZodError } from '../contract/errors'
 import { deleteUserTrip, editUserTrip, restoreUserTrip, viewUserTrip, viewUserTrips } from '../core/adminTrips'
 import type { AdminTripFailure, AdminTripsDeps } from '../core/adminTrips'
+import { MAX_BODY_BYTES } from '../core/trips'
 import { requireAdmin } from '../shared/admin'
 import { recordAdminAudit } from '../shared/adminAudit'
 import { createAdminRepository } from '../shared/adminRepository'
@@ -31,6 +32,7 @@ function depsFor(admin: ApiUser): AdminTripsDeps {
 
 function failure(result: AdminTripFailure): HttpResponseInit {
   if (result.code === 'CONFIRMATION_MISMATCH') return error(400, 'Confirmation does not match', result.code)
+  if (result.code === 'UNREADABLE_TRIP') return error(422, 'This stored trip cannot be read', result.code)
   return error(404, result.missing === 'user' ? 'User not found' : 'Trip not found', result.code)
 }
 
@@ -55,6 +57,19 @@ function route(action: Action, { mutates = false, needsTripId = true } = {}) {
 
 const readJson = (req: HttpRequest): Promise<unknown> => req.json().catch(() => undefined)
 
+/** The user route's body limit, checked on the declared and on the actual size. */
+async function readTripBody(req: HttpRequest): Promise<{ body: unknown } | { tooLarge: HttpResponseInit }> {
+  const tooLarge = { tooLarge: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') }
+  if (Number(req.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge
+  try {
+    const text = await req.text()
+    if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return tooLarge
+    return { body: JSON.parse(text) }
+  } catch {
+    return { body: undefined }
+  }
+}
+
 export const adminListUserTrips = route(
   async (deps, { userId }) => {
     const result = await viewUserTrips(deps, userId)
@@ -70,7 +85,9 @@ export const adminGetUserTrip = route(async (deps, { userId, tripId }) => {
 
 export const adminPutUserTrip = route(
   async (deps, { userId, tripId }, req) => {
-    const parsed = AdminPutTripRequestSchema.safeParse(await readJson(req))
+    const read = await readTripBody(req)
+    if ('tooLarge' in read) return read.tooLarge
+    const parsed = AdminPutTripRequestSchema.safeParse(read.body)
     if (!parsed.success) return error(400, formatZodError(parsed.error), 'INVALID_BODY')
     const { trip, baseVersion } = parsed.data
     if (trip.id !== tripId) return error(400, 'Invalid trip payload', 'INVALID_BODY')

@@ -148,14 +148,14 @@ function installFakeDb() {
     const tk = () => `${v('userId')}|${v('tripId')}`
     if (/^SELECT trip_id, data, version FROM dbo\.user_trips/.test(text)) {
       const prefix = `${v('userId')}|`
-      return rs([...h.trips].filter(([k]) => k.startsWith(prefix)).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
+      return rs([...h.trips].filter(([k, r]) => k.startsWith(prefix) && !(r as { deleted?: boolean }).deleted).map(([k, r]) => ({ trip_id: k.slice(prefix.length), ...r })))
     }
     if (/^SELECT current_trip_id FROM dbo\.users/.test(text)) {
       return rs([{ current_trip_id: h.current.get(v('userId')) ?? null }])
     }
     if (/^SELECT data, version FROM dbo\.user_trips/.test(text)) {
-      const r = h.trips.get(tk())
-      return rs(r ? [r] : [])
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      return rs(r && !r.deleted ? [r] : [])
     }
     if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+VALUES/.test(text)) {
       if (h.trips.has(tk())) throw Object.assign(new Error('duplicate key'), { number: 2627 })
@@ -163,21 +163,24 @@ function installFakeDb() {
       return rs([])
     }
     if (/^INSERT INTO dbo\.user_trips \(user_id, trip_id, data\)\s+SELECT/.test(text)) {
-      if (h.trips.has(tk())) return { recordset: [], rowsAffected: [0] }
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      if (r && !r.deleted) return { recordset: [], rowsAffected: [0, 0] }
       h.trips.set(tk(), { data: v('data') as string, version: 1 })
-      return { recordset: [], rowsAffected: [1] }
+      return { recordset: [], rowsAffected: r ? [0, 1] : [1, 0] }
     }
     if (/^UPDATE dbo\.user_trips\s+SET data/.test(text)) {
       const r = h.trips.get(tk())
-      if (!r || r.version !== v('baseVersion')) return rs([])
+      if (!r || (r as { deleted?: boolean }).deleted || r.version !== v('baseVersion')) return rs([])
       r.version += 1
       r.data = v('data') as string
       return rs([{ version: r.version }])
     }
-    if (/^DELETE FROM dbo\.user_trips/.test(text)) {
-      h.trips.delete(tk())
+    if (/^UPDATE dbo\.user_trips SET deleted_at = SYSUTCDATETIME\(\)/.test(text)) {
+      const r = h.trips.get(tk()) as { deleted?: boolean } | undefined
+      const hit = Boolean(r) && !r!.deleted
+      if (hit) r!.deleted = true
       if (h.current.get(v('userId')) === v('tripId')) h.current.set(v('userId'), null)
-      return rs([])
+      return { recordset: [], rowsAffected: [hit ? 1 : 0] }
     }
     if (/^UPDATE dbo\.users SET current_trip_id = @currentTripId/.test(text)) {
       h.current.set(v('userId'), v('currentTripId') as string | null)

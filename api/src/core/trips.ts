@@ -3,6 +3,9 @@ import type { VersionedTrip } from '../contract/api'
 import { StoredTripSchema } from '../contract/trip'
 import type { Trip } from '../contract/trip'
 
+/** Largest accepted trip request body (the SWA request ceiling is 30 MB). */
+export const MAX_BODY_BYTES = 30 * 1024 * 1024
+
 export type StoredTripRow = { data: string; version: number }
 
 export type DeletedTripRow = { tripId: string; name: string; deletedAt: string }
@@ -10,18 +13,17 @@ export type DeletedTripRow = { tripId: string; name: string; deletedAt: string }
 /** Every method is scoped to the given user. Reads never return soft-deleted trips. */
 export interface TripsRepository {
   /** Most recently changed first. */
-  listRows(userId: string): Promise<StoredTripRow[]>
+  listRows(userId: string): Promise<(StoredTripRow & { tripId: string })[]>
   findRow(userId: string, tripId: string): Promise<StoredTripRow | null>
   currentTripId(userId: string): Promise<string | null>
   /** False when the trip id already exists. A soft-deleted row of that id is replaced. */
   create(userId: string, tripId: string, data: string): Promise<boolean>
   /** The new version, or null when no live row has `baseVersion`. */
   replace(userId: string, tripId: string, data: string, baseVersion: number): Promise<number | null>
-  remove(userId: string, tripId: string): Promise<void>
   /** False when the trip id already exists, including a lost race. */
   createIfAbsent(userId: string, tripId: string, data: string): Promise<boolean>
   setCurrentTripId(userId: string, tripId: string | null): Promise<void>
-  /** Hides the trip and clears a selection of it; false when no live row. */
+  /** Soft delete: hides the trip (restorable until purged) and clears a selection of it; false when no live row. */
   softRemove(userId: string, tripId: string): Promise<boolean>
   /** False when no soft-deleted row. */
   restore(userId: string, tripId: string): Promise<boolean>
@@ -30,8 +32,8 @@ export interface TripsRepository {
 
 export type PutResult = { kind: 'saved'; version: number } | { kind: 'conflict'; current: VersionedTrip | null }
 
-/** A row that is not valid JSON or not a trip is skipped. */
-function parseRow({ data, version }: StoredTripRow): VersionedTrip | null {
+/** Null for a row that is not valid JSON or not a trip. */
+export function parseRow({ data, version }: StoredTripRow): VersionedTrip | null {
   try {
     const parsed = StoredTripSchema.safeParse(JSON.parse(data))
     return parsed.success ? { trip: parsed.data, version } : null
@@ -40,21 +42,44 @@ function parseRow({ data, version }: StoredTripRow): VersionedTrip | null {
   }
 }
 
+/** A stored trip that cannot be parsed; `name` is null when none can be read from it. */
+export type UnreadableTrip = { id: string; name: string | null }
+
+function storedName(data: string): string | null {
+  try {
+    const name = (JSON.parse(data) as { name?: unknown } | null)?.name
+    return typeof name === 'string' && name.trim() ? name : null
+  } catch {
+    return null
+  }
+}
+
+export async function listAllTrips(
+  repo: TripsRepository,
+  userId: string,
+): Promise<{ trips: VersionedTrip[]; currentTripId: string | null; unreadable: UnreadableTrip[] }> {
+  const trips: VersionedTrip[] = []
+  const unreadable: UnreadableTrip[] = []
+  for (const row of await repo.listRows(userId)) {
+    const parsed = parseRow(row)
+    if (parsed) trips.push(parsed)
+    else unreadable.push({ id: row.tripId, name: storedName(row.data) })
+  }
+  const id = await repo.currentTripId(userId)
+  const currentTripId = id !== null && trips.some((t) => t.trip.id === id) ? id : null
+  return { trips, currentTripId, unreadable }
+}
+
+/** Unreadable rows are left out. */
 export async function listTrips(
   repo: TripsRepository,
   userId: string,
 ): Promise<{ trips: VersionedTrip[]; currentTripId: string | null }> {
-  const trips: VersionedTrip[] = []
-  for (const row of await repo.listRows(userId)) {
-    const parsed = parseRow(row)
-    if (parsed) trips.push(parsed)
-  }
-  const id = await repo.currentTripId(userId)
-  const currentTripId = id !== null && trips.some((t) => t.trip.id === id) ? id : null
+  const { trips, currentTripId } = await listAllTrips(repo, userId)
   return { trips, currentTripId }
 }
 
-async function conflict(repo: TripsRepository, userId: string, tripId: string): Promise<PutResult> {
+export async function conflict(repo: TripsRepository, userId: string, tripId: string): Promise<PutResult> {
   const row = await repo.findRow(userId, tripId)
   return { kind: 'conflict', current: row ? parseRow(row) : null }
 }
@@ -76,8 +101,9 @@ export async function saveTrip(
   return { kind: 'saved', version }
 }
 
-export function removeTrip(repo: TripsRepository, userId: string, tripId: string): Promise<void> {
-  return repo.remove(userId, tripId)
+/** Soft delete, idempotent. Saving the same id again as a new trip revives it. */
+export async function removeTrip(repo: TripsRepository, userId: string, tripId: string): Promise<void> {
+  await repo.softRemove(userId, tripId)
 }
 
 /** Stores the trips that do not exist yet; repeats within the request are skipped. */

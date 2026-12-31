@@ -8,7 +8,9 @@ class FakeRepo implements TripsRepository {
   selected = new Map<string, string | null>()
   private key = (u: string, t: string) => `${u}/${t}`
   listRows = async (userId: string) =>
-    [...this.rows].filter(([k]) => k.startsWith(`${userId}/`)).map(([, row]) => row)
+    [...this.rows]
+      .filter(([k]) => k.startsWith(`${userId}/`))
+      .map(([k, row]) => ({ tripId: k.slice(userId.length + 1), ...row }))
   findRow = async (u: string, t: string) => this.rows.get(this.key(u, t)) ?? null
   currentTripId = async (u: string) => {
     const id = this.selected.get(u) ?? null
@@ -24,10 +26,6 @@ class FakeRepo implements TripsRepository {
     if (this.rows.get(this.key(u, t))?.version !== base) return null
     this.rows.set(this.key(u, t), { data, version: base + 1 })
     return base + 1
-  }
-  remove = async (u: string, t: string) => {
-    this.rows.delete(this.key(u, t))
-    this.deleted.delete(this.key(u, t))
   }
   createIfAbsent = (u: string, t: string, data: string) => this.create(u, t, data)
   setCurrentTripId = async (u: string, t: string | null) => {
@@ -109,6 +107,14 @@ describe('saveTrip', () => {
 })
 
 describe('removeTrip', () => {
+  it('soft-deletes, so the trip can be restored', async () => {
+    await saveTrip(repo, 'u1', trip, null)
+    await removeTrip(repo, 'u1', 't1')
+    expect((await listTrips(repo, 'u1')).trips).toEqual([])
+    expect(await repo.restore('u1', 't1')).toBe(true)
+    expect((await listTrips(repo, 'u1')).trips).toEqual([{ trip, version: 1 }])
+  })
+
   it('deletes only the named trip and is idempotent', async () => {
     await saveTrip(repo, 'u1', trip, null)
     await saveTrip(repo, 'u1', trip2, null)

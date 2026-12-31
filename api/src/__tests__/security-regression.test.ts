@@ -507,7 +507,8 @@ describe('trips require a session and trust only it', () => {
     expect(h.current.has(alice.id)).toBe(false)
     expect((await deleteTrip(withTrip(mkReq('DELETE', bob.jar)))).status).toBe(200)
     expect(h.trips.has(`${alice.id}|t1`)).toBe(true)
-    expect(h.trips.has(`${bob.id}|t1`)).toBe(false)
+    expect(h.trips.get(`${bob.id}|t1`)).toMatchObject({ deleted: true })
+    expect(h.trips.get(`${alice.id}|t1`)).not.toHaveProperty('deleted')
 
     const mine = (await getTrips(mkReq('GET', alice.jar))).jsonBody as { trips: Array<{ trip: { name: string } }> }
     expect(mine.trips.map((t) => t.trip.name)).toEqual(['Coast'])

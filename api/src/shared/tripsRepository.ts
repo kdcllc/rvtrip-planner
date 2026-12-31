@@ -52,7 +52,7 @@ export const tripsRepository: TripsRepository = {
       'SELECT trip_id, data, version FROM dbo.user_trips WHERE user_id = @userId AND deleted_at IS NULL ORDER BY updated_at DESC',
       userParam(userId),
     )
-    return rows.recordset
+    return rows.recordset.map(({ trip_id, data, version }) => ({ tripId: trip_id, data, version }))
   },
 
   async findRow(userId, tripId) {
@@ -87,14 +87,6 @@ export const tripsRepository: TripsRepository = {
     return res.recordset[0]?.version ?? null
   },
 
-  async remove(userId, tripId) {
-    await query(
-      `DELETE FROM dbo.user_trips WHERE user_id = @userId AND trip_id = @tripId;
-       UPDATE dbo.users SET current_trip_id = NULL WHERE id = @userId AND current_trip_id = @tripId;`,
-      tripParams(userId, tripId),
-    )
-  },
-
   createIfAbsent: insertOrReplaceDeleted,
 
   async setCurrentTripId(userId, tripId) {
@@ -125,7 +117,9 @@ export const tripsRepository: TripsRepository = {
 
   async listDeleted(userId) {
     const res = await query<{ trip_id: string; name: string | null; deleted_at: Date }>(
-      `SELECT trip_id, JSON_VALUE(data, '$.name') AS name, deleted_at FROM dbo.user_trips
+      // JSON_VALUE raises on invalid JSON, which would fail the whole list.
+      `SELECT trip_id, CASE WHEN ISJSON(data) = 1 THEN JSON_VALUE(data, '$.name') END AS name, deleted_at
+         FROM dbo.user_trips
          WHERE user_id = @userId AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`,
       userParam(userId),
     )

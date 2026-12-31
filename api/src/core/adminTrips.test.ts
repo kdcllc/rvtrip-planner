@@ -5,7 +5,9 @@ import type { TripsRepository } from './trips'
 
 const USER = '00000000-0000-0000-0000-00000000000c'
 const trip = { id: 't1', name: 'Alaska', stops: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' }
-const row = { data: JSON.stringify(trip), version: 2 }
+const row = { tripId: 't1', data: JSON.stringify(trip), version: 2 }
+const broken = { tripId: 'b1', data: '{', version: 1 }
+const misshapen = { tripId: 'b2', data: '{"name":"Yukon"}', version: 1 }
 
 const repo = {
   listRows: vi.fn(),
@@ -27,6 +29,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   findUser.mockResolvedValue({ id: USER, email: 'pat@x.y', status: 'deleted' })
   repo.listRows.mockResolvedValue([row])
+  repo.findRow.mockResolvedValue(row)
   repo.currentTripId.mockResolvedValue('t1')
   repo.listDeleted.mockResolvedValue([{ tripId: 't9', name: 'Old', deletedAt: '2026-02-01' }])
   repo.replace.mockResolvedValue(3)
@@ -59,6 +62,7 @@ describe('admin trips', () => {
         currentTripId: 't1',
         owner: { id: USER, email: 'pat@x.y' },
         deletedTrips: [{ id: 't9', name: 'Old', deletedAt: '2026-02-01' }],
+        unreadableTrips: [],
       },
     })
     expect(audit).toHaveBeenCalledWith('view_trips', { userId: USER })
@@ -72,8 +76,54 @@ describe('admin trips', () => {
 
   it('saves an edit without touching the selection, audited with the new version', async () => {
     expect(await calls.edit(USER)).toEqual({ ok: true, value: { kind: 'saved', version: 3 } })
-    expect(audit).toHaveBeenCalledWith('edit_trip', { userId: USER, tripId: 't1', detail: 'version 3' })
+    expect(audit).toHaveBeenCalledWith('edit_trip', { userId: USER, tripId: 't1', detail: 'attempted, version 3' })
     expect(repo.setCurrentTripId).not.toHaveBeenCalled()
+  })
+
+  it('writes no audit row for a save that ends in a conflict', async () => {
+    expect(await editUserTrip(deps, USER, trip, 1)).toEqual({
+      ok: true,
+      value: { kind: 'conflict', current: { trip, version: 2 } },
+    })
+    repo.create.mockResolvedValue(false)
+    expect(await editUserTrip(deps, USER, trip, null)).toMatchObject({ value: { kind: 'conflict' } })
+    expect(audit).not.toHaveBeenCalled()
+    for (const f of changes) expect(f).not.toHaveBeenCalled()
+  })
+
+  it('lists unreadable trips apart from the readable ones', async () => {
+    repo.listRows.mockResolvedValue([row, broken, misshapen])
+    expect(await calls.view(USER)).toMatchObject({
+      ok: true,
+      value: {
+        trips: [{ trip, version: 2 }],
+        unreadableTrips: [
+          { id: 'b1', name: null },
+          { id: 'b2', name: 'Yukon' },
+        ],
+      },
+    })
+  })
+
+  it('refuses to preview an unreadable trip', async () => {
+    repo.listRows.mockResolvedValue([broken])
+    expect(await viewUserTrip(deps, USER, 'b1')).toMatchObject({ status: 422, code: 'UNREADABLE_TRIP' })
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the trip id when no name is stored', broken, 'b1'],
+    ['the stored name when present', misshapen, 'Yukon'],
+  ])('deletes an unreadable trip confirmed by %s', async (_label, stored, confirm) => {
+    repo.listRows.mockResolvedValue([stored])
+    expect(await deleteUserTrip(deps, USER, stored.tripId, 'nope')).toMatchObject({ code: 'CONFIRMATION_MISMATCH' })
+    expect(await deleteUserTrip(deps, USER, stored.tripId, confirm)).toEqual({ ok: true, value: null })
+    expect(repo.softRemove).toHaveBeenCalledWith(USER, stored.tripId)
+  })
+
+  it('restores a deleted unreadable trip', async () => {
+    repo.listDeleted.mockResolvedValue([{ tripId: 'b1', name: '', deletedAt: '2026-02-01' }])
+    expect(await restoreUserTrip(deps, USER, 'b1')).toEqual({ ok: true, value: null })
   })
 
   it('requires the exact trip name, trimmed and case-sensitive', async () => {

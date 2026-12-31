@@ -15,7 +15,7 @@ import {
   PutTripRequestSchema,
   PutTripSelectionRequestSchema,
 } from '../contract/trip'
-import { addMissingTrips, chooseCurrentTrip, listTrips, removeTrip, saveTrip } from '../core/trips'
+import { addMissingTrips, chooseCurrentTrip, listTrips, MAX_BODY_BYTES, removeTrip, saveTrip } from '../core/trips'
 import { csrfGuard, error, fromException, json } from '../shared/http'
 import { validateSession } from '../shared/session'
 import { tripsRepository } from '../shared/tripsRepository'
@@ -28,9 +28,7 @@ import type {
   TripConflictResponse,
 } from '../shared/types'
 
-export { MAX_ID_LENGTH, MAX_IMPORT_TRIPS }
-/** SWA request ceiling is 30 MB. */
-export const MAX_BODY_BYTES = 30 * 1024 * 1024
+export { MAX_BODY_BYTES, MAX_ID_LENGTH, MAX_IMPORT_TRIPS }
 
 type ReadBody = { ok: true; body: unknown } | { ok: false; res: HttpResponseInit }
 

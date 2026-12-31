@@ -11,6 +11,7 @@ vi.mock('mssql', () => {
   return { default: { ConnectionPool, UniqueIdentifier: 'uid', Int: 'int', MAX: 'max', NVarChar: () => 'nvarchar' } }
 })
 
+import { removeTrip } from '../core/trips'
 import { tripsRepository as repo } from './tripsRepository'
 
 process.env.SQL_CONNECTION_STRING = 'test'
@@ -51,6 +52,30 @@ describe('soft-deleted rows', () => {
     expect(await call()).toBe(false)
     run.mockRejectedValueOnce({ number: 2627 })
     expect(await call()).toBe(false)
+  })
+})
+
+describe('owner delete', () => {
+  it('keeps the row with deleted_at set, and an admin restore brings it back', async () => {
+    run.mockResolvedValue(result([], [1, 1]))
+    await removeTrip(repo, 'u', 't')
+    expect(sent()).not.toContain('DELETE FROM')
+    expect(sent()).toContain('UPDATE dbo.user_trips SET deleted_at = SYSUTCDATETIME()')
+    expect(sent()).toContain('current_trip_id = NULL')
+    run.mockResolvedValue(result([], [1]))
+    expect(await repo.restore('u', 't')).toBe(true)
+  })
+})
+
+describe('unreadable rows', () => {
+  it('listRows carries the trip id of each row', async () => {
+    run.mockResolvedValue(result([{ trip_id: 't', data: '{', version: 1 }]))
+    expect(await repo.listRows('u')).toEqual([{ tripId: 't', data: '{', version: 1 }])
+  })
+
+  it('listDeleted reads a name only from valid JSON, so a corrupt row cannot fail the query', async () => {
+    await repo.listDeleted('u')
+    expect(sent()).toContain("CASE WHEN ISJSON(data) = 1 THEN JSON_VALUE(data, '$.name') END AS name")
   })
 })
 
