@@ -43,4 +43,11 @@ describe('buildStopPopupContent', () => {
       stop.note,
     ])
   })
+
+  it('shows date-only values as the same local calendar day', () => {
+    const content = buildStopPopupContent({ ...stop, startDate: '2026-12-30', endDate: '2027-01-03' })
+    expect(content.querySelector('p > strong')?.textContent).toBe(
+      `${new Date(2026, 11, 30).toLocaleDateString()} – ${new Date(2027, 0, 3).toLocaleDateString()}`,
+    )
+  })
 })

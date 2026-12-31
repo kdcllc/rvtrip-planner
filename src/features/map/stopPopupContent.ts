@@ -16,10 +16,13 @@ const element = <K extends keyof HTMLElementTagNameMap>(
   return node
 }
 
+// The T00:00:00 suffix parses as local time; a bare YYYY-MM-DD parses as UTC.
+const formatLocalDate = (date: string): string => new Date(`${date}T00:00:00`).toLocaleDateString()
+
 /** Popup body for a stop marker. Stop text only ever enters the DOM as text nodes. */
 export const buildStopPopupContent = (stop: TripStop): HTMLElement => {
   const dateRange = hasStopDates(stop)
-    ? `${new Date(stop.startDate).toLocaleDateString()} – ${new Date(stop.endDate).toLocaleDateString()}`
+    ? `${formatLocalDate(stop.startDate)} – ${formatLocalDate(stop.endDate)}`
     : 'Dates not set'
 
   const checkIn = stop.checkInTime ? `Check-in: ${stop.checkInTime}` : ''
