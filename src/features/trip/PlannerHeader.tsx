@@ -83,6 +83,7 @@ export function PlannerHeader({
   } = persistence
   const {
     setShowImportModal,
+    showAdmin,
     setShowAdmin,
     importError,
     importStatus,
@@ -102,6 +103,13 @@ export function PlannerHeader({
   useEffect(() => {
     if (isPromptOpen) retrySaveRef.current?.focus()
   }, [isPromptOpen])
+  // The header is only hidden while Admin is open, so focus its button once it shows again.
+  const adminRef = useRef<HTMLButtonElement>(null)
+  const wasAdminOpenRef = useRef(false)
+  useEffect(() => {
+    if (wasAdminOpenRef.current && !showAdmin) adminRef.current?.focus()
+    wasAdminOpenRef.current = showAdmin
+  }, [showAdmin])
   const isAdminEdit = adminEdit !== undefined
   useEffect(() => {
     if (isAdminEdit) signOutRef.current?.focus()
@@ -218,6 +226,7 @@ export function PlannerHeader({
           <button
             className="ghost"
             type="button"
+            ref={adminRef}
             onClick={() => setShowAdmin(true)}
           >
             Admin

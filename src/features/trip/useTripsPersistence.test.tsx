@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Trip, TripsState } from '../../domain/trip/types'
 import * as storage from '../../services/storage/tripStorage'
-import { RETRY_BASE_MS, SAVE_DEBOUNCE_MS } from './plannerTiming'
+import { RETRY_BASE_MS, RETRY_MAX_MS, SAVE_DEBOUNCE_MS } from './plannerTiming'
 import { useTripsPersistence } from './useTripsPersistence'
 
 vi.mock('../../services/storage/tripStorage', () => ({
@@ -143,7 +143,11 @@ describe('delete after an ambiguous first save', () => {
 })
 
 describe('open trip removed remotely', () => {
+  let saveTripMock = vi.fn()
+  let onSignOutMock = vi.fn()
   const setupWith = (adminEdit: boolean) => {
+    saveTripMock = vi.fn().mockResolvedValue({ kind: 'conflict', current: null })
+    onSignOutMock = vi.fn()
     const tripsApi: storage.TripsApi = {
       adminEdit,
       loadTrips: vi.fn().mockResolvedValue({
@@ -151,7 +155,7 @@ describe('open trip removed remotely', () => {
         trips: [{ trip: trip('t2'), version: 1 }],
         currentTripId: 't2',
       }),
-      saveTrip: vi.fn().mockResolvedValue({ kind: 'conflict', current: null }),
+      saveTrip: saveTripMock,
       deleteTrip: vi.fn(),
       saveTripSelection: vi.fn().mockResolvedValue({ kind: 'saved' }),
       importTrips: vi.fn(),
@@ -162,7 +166,7 @@ describe('open trip removed remotely', () => {
         initialState,
         initialVersions: { t1: 1, t2: 1 },
         savedSelection: 't1',
-        onSignOut: vi.fn(),
+        onSignOut: onSignOutMock,
         onSessionExpired: vi.fn(),
         tripsApi,
       }),
@@ -182,7 +186,7 @@ describe('open trip removed remotely', () => {
     expect(view.result.current.focusedTripDeletedRemotely).toBe(false)
   })
 
-  it('does the same on "Load saved version" for a deleted trip', async () => {
+  it('treats a 409 with no current copy as a remote delete, without prompting or re-creating', async () => {
     const view = setupWith(true)
     act(() =>
       view.result.current.setTripsState((prev) => ({
@@ -191,8 +195,25 @@ describe('open trip removed remotely', () => {
       })),
     )
     await advance(SAVE_DEBOUNCE_MS)
-    act(() => view.result.current.handleLoadSaved('t1'))
+    expect(view.result.current.conflicts).toEqual({})
+    expect(view.result.current.tripsState.trips.map((t) => t.id)).toEqual(['t2'])
     expect(view.result.current.tripsState.currentTripId).toBeNull()
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(true)
+    expect(view.result.current.hasUnsaved).toBe(false)
+    await advance(RETRY_MAX_MS)
+    expect(saveTripMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not sign out from "Done" when that save finds the trip deleted', async () => {
+    const view = setupWith(true)
+    act(() =>
+      view.result.current.setTripsState((prev) => ({
+        ...prev,
+        trips: [trip('t1', 'mine'), prev.trips[1]],
+      })),
+    )
+    await act(() => view.result.current.handleSignOutClick())
+    expect(onSignOutMock).not.toHaveBeenCalled()
     expect(view.result.current.focusedTripDeletedRemotely).toBe(true)
   })
 

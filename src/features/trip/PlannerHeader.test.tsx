@@ -171,3 +171,26 @@ describe('PlannerHeader admin edit mode', () => {
     expect(screen.queryByRole('button', { name: 'Sign out anyway' })).toBeNull()
   })
 })
+
+describe('PlannerHeader Admin button focus', () => {
+  it('focuses the Admin button when Admin closes, even if it was not focused on open', () => {
+    const header = (showAdmin: boolean) => (
+      <PlannerHeader
+        persistence={{ tripsState: initialState, conflicts: {}, saveBanner: { kind: 'none' }, signOutPrompt: null } as never}
+        tripExports={{ showAdmin, setShowAdmin: vi.fn() } as never}
+        actions={{} as never}
+        hasStops={false}
+        isAdmin
+        notice=""
+        userEmail={null}
+        onOpenVehicleSettings={vi.fn()}
+      />
+    )
+    const view = render(header(false))
+    const admin = screen.getByRole('button', { name: 'Admin' })
+    expect(document.activeElement).not.toBe(admin)
+    view.rerender(header(true))
+    view.rerender(header(false))
+    expect(document.activeElement).toBe(admin)
+  })
+})

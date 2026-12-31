@@ -119,6 +119,7 @@ export function useTripsPersistence({
   const maybeCreatedRef = useRef<Set<string>>(new Set())
   // Admin mode: a sync (or "Load saved version") removed the trip the editor had open.
   const [focusRemoved, setFocusRemoved] = useState(false)
+  const focusRemovalsRef = useRef(0)
   // Focus moved to another trip: the removal has been dealt with.
   if (focusRemoved && tripsState.currentTripId !== null) setFocusRemoved(false)
   // Trips whose first save is in flight, and those of them deleted before it resolved.
@@ -155,6 +156,29 @@ export function useTripsPersistence({
       else void flushRef.current()
     }, delay)
   }, [])
+
+  /** Drops a trip that no longer exists on the server. An admin is never moved on to another one. */
+  const forgetTrip = useCallback(
+    (tripId: string) => {
+      delete versionsRef.current[tripId]
+      savedTripsRef.current.delete(tripId)
+      maybeCreatedRef.current.delete(tripId)
+      if (api.adminEdit && latestStateRef.current.currentTripId === tripId) {
+        focusRemovalsRef.current += 1
+        setFocusRemoved(true)
+      }
+      const without = (prev: TripsState): TripsState => {
+        const trips = prev.trips.filter((trip) => trip.id !== tripId)
+        const fallback = api.adminEdit ? null : (trips[0]?.id ?? null)
+        const currentTripId = prev.currentTripId === tripId ? fallback : prev.currentTripId
+        return { trips, currentTripId }
+      }
+      // A running flush reads the ref before the next render.
+      latestStateRef.current = without(latestStateRef.current)
+      setTripsState(without)
+    },
+    [api],
+  )
 
   const runFlush = useCallback(async (): Promise<FlushOutcome> => {
     if (retryTimerRef.current) {
@@ -227,6 +251,9 @@ export function useTripsPersistence({
           return expired()
         } else if (deleted) {
           continue
+        } else if (result.kind === 'conflict' && result.current === null && api.adminEdit) {
+          // The owner deleted it: a remote delete, never something to "keep" and re-create.
+          forgetTrip(trip.id)
         } else if (result.kind === 'conflict') {
           conflictsRef.current = { ...conflictsRef.current, [trip.id]: result.current }
           if (!unmountedRef.current) setConflicts(conflictsRef.current)
@@ -268,7 +295,7 @@ export function useTripsPersistence({
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
     }
     return outcome
-  }, [api, hasDirtyTrips, scheduleRetry])
+  }, [api, forgetTrip, hasDirtyTrips, scheduleRetry])
 
   // Serialises flushes: a caller arriving mid-flush waits, then runs its own pass.
   const flush = useCallback(async (): Promise<FlushOutcome> => {
@@ -309,12 +336,19 @@ export function useTripsPersistence({
       const attempt = (signOutAttemptRef.current += 1)
       clearTimers()
       if (needsSave() || inFlightRef.current) {
+        const removals = focusRemovalsRef.current
         const outcome = await flush()
         if (outcome === 'session-expired') return
         // Cancelled or superseded while saving.
         if (attempt !== signOutAttemptRef.current) return
         if (outcome !== 'saved') {
           setSignOutPrompt({ retryFailed: isRetry })
+          return
+        }
+        // Admin "Done": the trip turned out to be deleted. The deleted signal leaves instead,
+        // with its notice.
+        if (focusRemovalsRef.current !== removals) {
+          setSignOutPrompt(null)
           return
         }
       }
@@ -407,20 +441,10 @@ export function useTripsPersistence({
             : { ...prev, trips: [...prev.trips, current.trip] },
         )
       } else {
-        delete versionsRef.current[tripId]
-        savedTripsRef.current.delete(tripId)
-        maybeCreatedRef.current.delete(tripId)
-        if (api.adminEdit && latestStateRef.current.currentTripId === tripId) setFocusRemoved(true)
-        setTripsState((prev) => {
-          const trips = prev.trips.filter((trip) => trip.id !== tripId)
-          // An admin is never moved on to another of the owner's trips.
-          const fallback = api.adminEdit ? null : (trips[0]?.id ?? null)
-          const currentTripId = prev.currentTripId === tripId ? fallback : prev.currentTripId
-          return { trips, currentTripId }
-        })
+        forgetTrip(tripId)
       }
     },
-    [api, clearConflict],
+    [clearConflict, forgetTrip],
   )
 
   const syncRunningRef = useRef(false)

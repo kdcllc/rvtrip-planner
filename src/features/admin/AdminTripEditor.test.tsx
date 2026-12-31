@@ -250,7 +250,6 @@ describe('admin trip editor', () => {
       }))
     )
     await tick(SAVE_DEBOUNCE_MS + 100)
-    await click('Load saved version')
     await tick(0)
     expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
     down = false
@@ -286,7 +285,6 @@ describe('admin trip editor', () => {
       }))
     )
     await tick(SAVE_DEBOUNCE_MS + 100)
-    await click('Load saved version')
     await tick(0)
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
     expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
