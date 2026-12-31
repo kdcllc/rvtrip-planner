@@ -24,7 +24,7 @@ automatically.
 ## Migration 004
 
 Adds `users.disabled_at`, `users.deleted_at` and `users.last_login_at` (account status, soft delete, last
-login), `user_trips.deleted_at` (trip soft delete) and `admin_audit` (admin audit log; no foreign key to
+login), `user_trips.deleted_at` (trip soft delete, by the owner or an admin) and `admin_audit` (admin audit log; no foreign key to
 `users`, so audit rows outlive purged users). Idempotent; re-running is a no-op. **Apply it before deploying
 the API that uses it**; the deploy workflow applies migrations automatically.
 

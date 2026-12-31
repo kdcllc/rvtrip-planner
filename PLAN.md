@@ -488,7 +488,7 @@ Runtime: **`node:22`**, set via `apiRuntime` in `staticwebapp.config.json`.
 - `GET /api/trips` → session-validated, returns caller's `TripsState`.
 - `PUT /api/trips` → upserts caller's trips.
 
-*Superseded 2026-11-05 by goal trips-db-landing-invites: trips are stored one row per trip in `dbo.user_trips` with a `version`. The API is `GET /api/trips`, `PUT /api/trips/{tripId}`, `DELETE /api/trips/{tripId}`, `POST /api/trips/import` and `PUT /api/trip-selection`; a stale save returns 409 `VERSION_CONFLICT`. Migration `002-per-trip-and-invites.sql` adds this schema.*
+*Superseded 2026-11-05 by goal trips-db-landing-invites: trips are stored one row per trip in `dbo.user_trips` with a `version`. The API is `GET /api/trips`, `PUT /api/trips/{tripId}`, `DELETE /api/trips/{tripId}`, `POST /api/trips/import` and `PUT /api/trip-selection`; a stale save returns 409 `VERSION_CONFLICT`. Migration `002-per-trip-and-invites.sql` adds this schema.* *Superseded 2026-12-31 by goal backlog-sweep-2: owner trip delete (`DELETE /api/trips/{tripId}`) is a soft delete that sets `user_trips.deleted_at`; an admin can restore the trip until the 30-day purge removes it.*
 
 A shared session-validation helper guards both (reads cookie → looks up `sessions` → checks expiry).
 
