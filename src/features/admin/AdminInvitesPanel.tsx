@@ -24,6 +24,10 @@ export function AdminInvitesPanel({ onSessionExpired }: AdminInvitesPanelProps) 
   const [busyId, setBusyId] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
+  const confirmRef = useRef(confirmId)
+  useEffect(() => {
+    confirmRef.current = confirmId
+  })
   const rows = useRef(new Map<string, HTMLLIElement>())
   const expiredRef = useRef(onSessionExpired)
   useEffect(() => {
@@ -55,9 +59,12 @@ export function AdminInvitesPanel({ onSessionExpired }: AdminInvitesPanelProps) 
     setRowErrors((current) => ({ ...current, [code.id]: '' }))
     const result = await revokeInviteCode(code.id)
     setBusyId(null)
-    setConfirmId(null)
-    // The pressed button is removed with the prompt.
-    rows.current.get(code.id)?.focus()
+    // Another row's prompt may have been opened meanwhile: leave it, and its focus, alone.
+    if (confirmRef.current === code.id || confirmRef.current === null) {
+      setConfirmId(null)
+      // The pressed button is removed with the prompt.
+      rows.current.get(code.id)?.focus()
+    }
     if (result.kind === 'success') {
       setCodes(
         (current) =>
@@ -136,7 +143,7 @@ export function AdminInvitesPanel({ onSessionExpired }: AdminInvitesPanelProps) 
                     <button
                       type="button"
                       className="ghost"
-                      aria-disabled={busyId === code.id}
+                      aria-disabled={busyId !== null}
                       onClick={() => void revoke(code)}
                     >
                       {busyId === code.id ? 'Revoking…' : 'Yes, revoke'}

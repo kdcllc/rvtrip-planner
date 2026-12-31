@@ -86,7 +86,8 @@ export function TripSummaryCard({
           {vehicleLocked && <small>Locked while editing another user's trip</small>}
         </div>
       )}
-      {tripTotalFuelCost > 0 && fuelPriceBasisLabel && (
+      {/* Locked costs are the owner's saved ones, so current prices are not their basis. */}
+      {!vehicleLocked && tripTotalFuelCost > 0 && fuelPriceBasisLabel && (
         <div className="hero-card-row">
           <span>Fuel price basis</span>
           <strong>{fuelPriceBasisLabel}</strong>

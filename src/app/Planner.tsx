@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { useTripFuelPricing } from '../features/trip/useTripFuelPricing'
 import { useTripTotals } from '../features/trip/useTripTotals'
@@ -6,7 +6,7 @@ import { useTripActions } from '../features/trip/useTripActions'
 import { TripMap } from '../features/map/TripMap'
 import { TripForm } from '../features/trip/TripForm'
 import type { TripsState } from '../domain/trip/types'
-import { PlannerHeader } from '../features/trip/PlannerHeader'
+import { PlannerHeader, SaveBanner } from '../features/trip/PlannerHeader'
 import { TripSummaryCard } from '../features/trip/TripSummaryCard'
 import { VehicleSettingsModal } from '../features/trip/VehicleSettingsModal'
 import { useStopEditing } from '../features/trip/useStopEditing'
@@ -37,7 +37,12 @@ type PlannerProps = {
   /** Where trips are saved; default is the signed-in user's own. Read once on mount. */
   tripsApi?: TripsApi
   /** Set while an admin edits another user's trip. */
-  adminEdit?: { owner: { id: string; email: string }; onExit: () => void }
+  adminEdit?: {
+    owner: { id: string; email: string }
+    onExit: () => void
+    /** The open trip was deleted by its owner. */
+    onTripDeleted?: () => void
+  }
 }
 
 export function Planner({
@@ -66,7 +71,11 @@ export function Planner({
     recordTripDelete,
     importIntoAccount,
     notifySessionExpired,
+    focusedTripDeletedRemotely,
   } = persistence
+  useEffect(() => {
+    if (focusedTripDeletedRemotely) adminEdit?.onTripDeleted?.()
+  }, [focusedTripDeletedRemotely, adminEdit])
   const currentTrip = getCurrentTrip(tripsState)
   const currentStops = useMemo(() => currentTrip?.stops ?? [], [currentTrip])
   const {
@@ -150,6 +159,11 @@ export function Planner({
       className={adminEdit ? undefined : 'app-shell'}
       style={adminEdit ? { display: 'contents' } : undefined}
     >
+      {isAdminOpen ? (
+        <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
+          <SaveBanner persistence={persistence} />
+        </div>
+      ) : null}
       {isAdminOpen ? (
         <AdminView
           currentUser={{ email: userEmail ?? '' }}

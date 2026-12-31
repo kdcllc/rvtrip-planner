@@ -17,7 +17,12 @@ interface AdminViewProps {
   onBack: () => void
   onSessionExpired: () => void
   initialSection?: AdminSection
-  renderTripEditor?: (args: { owner: TripOwner; tripId: string; onExit: () => void }) => ReactNode
+  renderTripEditor?: (args: {
+    owner: TripOwner
+    tripId: string
+    /** `notice` is shown above the Trips list. */
+    onExit: (notice?: string) => void
+  }) => ReactNode
 }
 
 const SECTIONS: { id: AdminSection; label: string }[] = [
@@ -39,6 +44,7 @@ export function AdminView({
   const [section, setSection] = useState<AdminSection>(initialSection)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ owner: TripOwner; tripId: string } | null>(null)
+  const [notice, setNotice] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const onBackRef = useRef(onBack)
@@ -74,7 +80,13 @@ export function AdminView({
   }, [isEditing])
 
   if (editing && renderTripEditor) {
-    return renderTripEditor({ ...editing, onExit: () => setEditing(null) })
+    return renderTripEditor({
+      ...editing,
+      onExit: (message = '') => {
+        setNotice(message)
+        setEditing(null)
+      },
+    })
   }
 
   const renderSection = () => {
@@ -96,7 +108,12 @@ export function AdminView({
             onSelectUser={setSelectedUserId}
             onSessionExpired={onSessionExpired}
             onEditTrip={
-              renderTripEditor ? (owner, tripId) => setEditing({ owner, tripId }) : undefined
+              renderTripEditor
+                ? (owner, tripId) => {
+                    setNotice('')
+                    setEditing({ owner, tripId })
+                  }
+                : undefined
             }
           />
         )
@@ -134,7 +151,10 @@ export function AdminView({
                 <button
                   type="button"
                   aria-current={section === id ? 'page' : undefined}
-                  onClick={() => setSection(id)}
+                  onClick={() => {
+                    setNotice('')
+                    setSection(id)
+                  }}
                 >
                   {label}
                 </button>
@@ -142,7 +162,10 @@ export function AdminView({
             ))}
           </ul>
         </nav>
-        <main className="admin-content">{renderSection()}</main>
+        <main className="admin-content">
+          {notice ? <p role="alert">{notice}</p> : null}
+          {renderSection()}
+        </main>
       </div>
     </div>
   )

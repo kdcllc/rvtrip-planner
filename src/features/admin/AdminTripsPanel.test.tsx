@@ -114,4 +114,37 @@ describe('AdminTripsPanel', () => {
     await click(button('Retry'))
     expect(screen.getByRole('list', { name: 'Trips' })).toBeTruthy()
   })
+
+  it.each([
+    ['Broken Loop', 'Broken Loop'],
+    [null, 't3'],
+  ])('lists an unreadable trip with Delete only and confirms it (name %s)', async (name, typed) => {
+    vi.mocked(client.getUserTrips).mockResolvedValue(
+      ok({
+        owner,
+        trips: [],
+        deletedTrips: [],
+        currentTripId: null,
+        unreadableTrips: [{ id: 't3', name }],
+      })
+    )
+    await renderPanel()
+    const item = screen.getByRole('listitem', { name: 'Unreadable trip' })
+    expect(within(item).getAllByRole('button').map((b) => b.textContent)).toEqual(['Delete'])
+    expect(screen.queryByText('This user has no trips.')).toBeNull()
+    await confirmDelete(typed)
+    expect(client.deleteUserTrip).toHaveBeenCalledWith('u1', 't3', typed)
+  })
+
+  it('explains an UNREADABLE_TRIP failure', async () => {
+    vi.mocked(client.deleteUserTrip).mockResolvedValue({
+      kind: 'error',
+      status: 422,
+      code: 'UNREADABLE_TRIP',
+      error: 'x',
+    } as never)
+    await renderPanel()
+    await confirmDelete('Moab Loop')
+    expect(screen.getByRole('alert').textContent).toContain('cannot be read')
+  })
 })

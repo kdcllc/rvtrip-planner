@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -97,5 +97,32 @@ describe('AdminInvitesPanel', () => {
     admin.listInviteCodes.mockResolvedValue({ kind: 'auth-failure', status: 401, error: 'x' })
     const { onSessionExpired } = setup()
     await vi.waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1))
+  })
+
+  it('locks every revoke while one is in flight and keeps the other prompt open', async () => {
+    admin.listInviteCodes.mockResolvedValue(ok([codes[0], mk('eeee5555', 'pending', { email: 'b@example.com' })]))
+    let finish: (value: unknown) => void = () => {}
+    admin.revokeInviteCode.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { user } = setup()
+    const revoke = (name: string) => within(row(name)).getByRole('button', { name: 'Revoke' })
+    await screen.findByRole('list')
+    await user.click(revoke('pending@example.com'))
+    await user.click(screen.getByRole('button', { name: 'Yes, revoke' }))
+    await user.click(revoke('b@example.com'))
+    const other = screen.getByRole('button', { name: 'Yes, revoke' })
+    expect(other).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => finish({ kind: 'success', data: { ok: true } }))
+    expect(screen.getByRole('group', { name: 'Confirm revoke for b@example.com' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(other).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('calls onSessionExpired when a revoke returns 401', async () => {
+    admin.revokeInviteCode.mockResolvedValue({ kind: 'auth-failure', status: 401, error: 'x' })
+    const { user, onSessionExpired } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Revoke' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, revoke' }))
+    expect(onSessionExpired).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

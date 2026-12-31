@@ -168,7 +168,7 @@ export const revokeInviteCode = (handle: string) =>
 
 export const getSystemStatus = () => apiGet<AdminSystemStatus>('/api/manage/status')
 
-/** Audit log, newest first; `before` is an ISO datetime cursor. */
+/** Audit log, newest first; `before` is the opaque cursor returned by the previous page. */
 export const listAuditEntries = ({ userId, before, limit }: Partial<ListAdminAuditQuery> = {}) => {
   const params = new URLSearchParams()
   if (userId) params.set('userId', userId)

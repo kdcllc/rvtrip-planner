@@ -34,7 +34,7 @@
 
 .typed-confirm-danger {
   background: var(--color-danger);
-  color: #fff;
+  color: var(--color-on-danger);
 }
 
 .typed-confirm-danger[aria-disabled='true'] {

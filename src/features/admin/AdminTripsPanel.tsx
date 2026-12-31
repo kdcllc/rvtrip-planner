@@ -26,6 +26,7 @@ type Failure = Exclude<ApiResult<unknown>, { kind: 'success' }>
 const errorMessage = (result: Failure): string => {
   if (result.kind === 'database-waking') return 'The database is waking up. Try again in a moment.'
   if (result.code === 'CONFIRMATION_MISMATCH') return 'The typed name does not match this trip.'
+  if (result.code === 'UNREADABLE_TRIP') return 'This trip cannot be read, only deleted or restored.'
   if (result.status === 404) return 'This trip no longer exists.'
   return result.error
 }
@@ -143,6 +144,41 @@ export function AdminTripsPanel({
     </div>
   )
 
+  const deleteButton = (tripId: string) => (
+    <button
+      type="button"
+      className="ghost"
+      onClick={(event) => {
+        opener.current = event.currentTarget
+        setConfirmId(tripId)
+      }}
+    >
+      Delete
+    </button>
+  )
+
+  /** `confirmName` is what the admin types and what the server compares. */
+  const deleteConfirm = (ownerId: string, tripId: string, label: string, confirmName: string) =>
+    confirmId === tripId ? (
+      <TypedConfirm
+        prompt={`Delete ${label}?`}
+        expected={confirmName.trim()}
+        confirmLabel="Delete trip"
+        busy={busyId === tripId}
+        onConfirm={() =>
+          void run(
+            tripId,
+            () => deleteUserTrip(ownerId, tripId, confirmName),
+            `Deleted ${label}`
+          )
+        }
+        onCancel={() => {
+          setConfirmId(null)
+          opener.current?.focus()
+        }}
+      />
+    ) : null
+
   const rowError = (tripId: string) =>
     rowErrors[tripId] ? (
       <p role="alert" className="admin-error">
@@ -169,9 +205,10 @@ export function AdminTripsPanel({
         </>
       )
     }
+    const unreadable = data.unreadableTrips ?? []
     return (
       <>
-        {data.trips.length === 0 ? (
+        {data.trips.length === 0 && unreadable.length === 0 ? (
           <p>This user has no trips.</p>
         ) : (
           <ul className="admin-list" aria-label="Trips">
@@ -195,37 +232,19 @@ export function AdminTripsPanel({
                       Edit
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={(event) => {
-                      opener.current = event.currentTarget
-                      setConfirmId(trip.id)
-                    }}
-                  >
-                    Delete
-                  </button>
+                  {deleteButton(trip.id)}
                 </div>
-                {confirmId === trip.id ? (
-                  <TypedConfirm
-                    prompt={`Delete ${trip.name}?`}
-                    expected={trip.name.trim()}
-                    confirmLabel="Delete trip"
-                    busy={busyId === trip.id}
-                    onConfirm={() =>
-                      void run(
-                        trip.id,
-                        () => deleteUserTrip(data.owner.id, trip.id, trip.name),
-                        `Deleted ${trip.name}`
-                      )
-                    }
-                    onCancel={() => {
-                      setConfirmId(null)
-                      opener.current?.focus()
-                    }}
-                  />
-                ) : null}
+                {deleteConfirm(data.owner.id, trip.id, trip.name, trip.name)}
                 {rowError(trip.id)}
+              </li>
+            ))}
+            {unreadable.map(({ id, name }) => (
+              <li key={id} className="admin-row" aria-label="Unreadable trip">
+                <strong>Unreadable trip</strong>
+                <p className="admin-muted">{name ?? id}</p>
+                <div className="admin-row-line">{deleteButton(id)}</div>
+                {deleteConfirm(data.owner.id, id, 'unreadable trip', name ?? id)}
+                {rowError(id)}
               </li>
             ))}
           </ul>

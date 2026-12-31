@@ -5,7 +5,7 @@ import { VehicleSettingsProvider } from '../../hooks/VehicleSettingsProvider'
 import { apiGet, apiPut, apiRequest } from '../../services/auth/apiClient'
 import { geocodeAddress } from '../../services/geocoding/geocodingService'
 import { computeRoute } from '../../services/maps/routesService'
-import { SAVE_DEBOUNCE_MS } from '../trip/plannerTiming'
+import { AUTO_SYNC_MIN_INTERVAL_MS, SAVE_DEBOUNCE_MS } from '../trip/plannerTiming'
 
 vi.mock('../../services/auth/apiClient', () => ({
   apiGet: vi.fn(),
@@ -205,5 +205,74 @@ describe('admin trip editor', () => {
     await tick(0)
     expect(screen.getByRole('navigation', { name: 'Admin' })).toBeTruthy()
     expect(onSignOut).not.toHaveBeenCalled()
+  })
+
+  it('shows a notice and returns to the Trips list when the owner deletes the open trip', async () => {
+    await openEditor()
+    vi.mocked(apiGet).mockImplementation(async (path: string) =>
+      path === '/api/manage/users'
+        ? ok({ users: [owner] })
+        : ok({ owner, trips: [], deletedTrips: [], currentTripId: null })
+    )
+    await tick(AUTO_SYNC_MIN_INTERVAL_MS)
+    await act(async () => {
+      fireEvent.focus(window)
+    })
+    await tick(0)
+    expect(screen.getByRole('alert').textContent).toContain('deleted the trip you were editing')
+    expect(screen.getByRole('heading', { name: 'Trips' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    await click('Users')
+    expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
+  })
+})
+
+describe('planner while Admin is open', () => {
+  const renderPlanner = (stops: object[] = []) => {
+    vi.mocked(apiGet).mockImplementation(async (path: string) =>
+      path === '/api/manage/users'
+        ? ok({ users: [owner] })
+        : ({ kind: 'error', status: 404, error: 'none' } as never)
+    )
+    const own = { ...trip, id: 'own', stops } as never
+    render(
+      <VehicleSettingsProvider>
+        <Planner
+          initialState={{ trips: [own], currentTripId: 'own' }}
+          initialVersions={{ own: 1 }}
+          savedSelection="own"
+          notice=""
+          isAdmin
+          userEmail="admin@x.test"
+          onSessionExpired={vi.fn()}
+          onSignOut={onSignOut}
+        />
+      </VehicleSettingsProvider>
+    )
+  }
+
+  it('hides the planner and keeps its state across the round trip', async () => {
+    renderPlanner()
+    await click('Add stop')
+    fireEvent.change(screen.getByLabelText(/^Address/), { target: { value: 'Moab' } })
+    const address = screen.getByLabelText<HTMLInputElement>(/^Address/)
+    await click('Admin')
+    expect(address).not.toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    await click('Back to planner')
+    expect(screen.getByLabelText<HTMLInputElement>(/^Address/).value).toBe('Moab')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  })
+
+  it('shows the save error banner above the Admin view', async () => {
+    vi.mocked(apiPut).mockResolvedValue({ kind: 'error', status: 500, error: 'boom' } as never)
+    renderPlanner(staleStops)
+    await dirtyTrip()
+    await tick(SAVE_DEBOUNCE_MS + 100)
+    await click('Admin')
+    // Role queries skip the hidden planner's copy, so this is the one above Admin.
+    const statuses = screen.getAllByRole('status').map((el) => el.textContent)
+    expect(statuses).toContain('Could not save yet, retrying…')
+    expect(screen.getByRole('heading', { name: 'Admin' })).toBeTruthy()
   })
 })

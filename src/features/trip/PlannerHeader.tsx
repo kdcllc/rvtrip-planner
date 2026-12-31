@@ -19,6 +19,45 @@ type PlannerHeaderProps = {
   adminEdit?: { owner: { email: string } }
 }
 
+/** Save progress, save errors and version conflicts. Also shown above the Admin view. */
+export function SaveBanner({ persistence }: Pick<PlannerHeaderProps, 'persistence'>) {
+  const { tripsState, saveBanner, conflicts, flush, handleKeepMine, handleLoadSaved } = persistence
+  return (
+    <>
+      {saveBanner.kind === 'waking' ? (
+        <span className="import-status" role="status">
+          Saving… the database is waking up, retrying automatically.
+        </span>
+      ) : null}
+      {saveBanner.kind === 'retrying' ? (
+        <span className="import-status" role="status">Could not save yet, retrying…</span>
+      ) : null}
+      {saveBanner.kind === 'error' ? (
+        <span className="import-error" role="alert">
+          {saveBanner.message}{' '}
+          <button className="ghost" type="button" onClick={() => void flush()}>
+            Retry now
+          </button>
+        </span>
+      ) : null}
+      {Object.keys(conflicts).map((tripId) => (
+        <span className="import-error" role="alert" key={tripId}>
+          <span>This trip was changed in another tab or device</span>{' '}
+          <strong>
+            {tripsState.trips.find((t) => t.id === tripId)?.name ?? conflicts[tripId]?.trip.name ?? ''}
+          </strong>{' '}
+          <button className="ghost" type="button" onClick={() => handleKeepMine(tripId)}>
+            Keep my version
+          </button>
+          <button className="ghost" type="button" onClick={() => handleLoadSaved(tripId)}>
+            Load saved version
+          </button>
+        </span>
+      ))}
+    </>
+  )
+}
+
 export function PlannerHeader({
   persistence,
   tripExports,
@@ -33,19 +72,14 @@ export function PlannerHeader({
   const {
     tripsState,
     hasUnsaved,
-    saveBanner,
-    conflicts,
     isSyncing,
     syncMessage,
-    flush,
     syncTrips,
     handleSignOutClick,
     signOutPrompt,
     retrySignOut,
     signOutAnyway,
     cancelSignOut,
-    handleKeepMine,
-    handleLoadSaved,
   } = persistence
   const {
     setShowImportModal,
@@ -247,36 +281,7 @@ export function PlannerHeader({
         )}
         {syncMessage ? <span className="import-status" role="status">{syncMessage}</span> : null}
         {notice ? <span className="import-status" role="status">{notice}</span> : null}
-        {saveBanner.kind === 'waking' ? (
-          <span className="import-status" role="status">
-            Saving… the database is waking up, retrying automatically.
-          </span>
-        ) : null}
-        {saveBanner.kind === 'retrying' ? (
-          <span className="import-status" role="status">Could not save yet, retrying…</span>
-        ) : null}
-        {saveBanner.kind === 'error' ? (
-          <span className="import-error" role="alert">
-            {saveBanner.message}{' '}
-            <button className="ghost" type="button" onClick={() => void flush()}>
-              Retry now
-            </button>
-          </span>
-        ) : null}
-        {Object.keys(conflicts).map((tripId) => (
-          <span className="import-error" role="alert" key={tripId}>
-            <span>This trip was changed in another tab or device</span>{' '}
-            <strong>
-              {tripsState.trips.find((t) => t.id === tripId)?.name ?? conflicts[tripId]?.trip.name ?? ''}
-            </strong>{' '}
-            <button className="ghost" type="button" onClick={() => handleKeepMine(tripId)}>
-              Keep my version
-            </button>
-            <button className="ghost" type="button" onClick={() => handleLoadSaved(tripId)}>
-              Load saved version
-            </button>
-          </span>
-        ))}
+        <SaveBanner persistence={persistence} />
         {importStatus ? (
           <span className="import-status">{importStatus}</span>
         ) : null}

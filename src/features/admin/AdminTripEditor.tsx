@@ -9,13 +9,13 @@ type PlannerArgs = {
   initialState: TripsState
   initialVersions: Record<string, number>
   tripsApi: TripsApi
-  adminEdit: { owner: TripOwner; onExit: () => void }
+  adminEdit: { owner: TripOwner; onExit: () => void; onTripDeleted: () => void }
 }
 
 interface AdminTripEditorProps {
   owner: TripOwner
   tripId: string
-  onExit: () => void
+  onExit: (notice?: string) => void
   onSessionExpired: () => void
   renderPlanner: (args: PlannerArgs) => ReactNode
 }
@@ -72,7 +72,12 @@ export function AdminTripEditor({
       initialState: load.initialState,
       initialVersions: load.initialVersions,
       tripsApi,
-      adminEdit: { owner, onExit },
+      adminEdit: {
+        owner,
+        onExit: () => onExit(),
+        onTripDeleted: () =>
+          onExit(`${owner.email} deleted the trip you were editing. Returned to the trips list.`),
+      },
     })
   }
 
@@ -98,7 +103,7 @@ export function AdminTripEditor({
         </>
       )}
       {/* Nothing is loaded yet, so there is nothing to flush. */}
-      <button type="button" className="ghost" onClick={onExit}>
+      <button type="button" className="ghost" onClick={() => onExit()}>
         Back to trips
       </button>
     </div>

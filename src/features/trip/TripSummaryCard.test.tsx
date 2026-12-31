@@ -20,6 +20,18 @@ const pricing = {
   fuelPriceBasisLabel: '',
 } as unknown as Parameters<typeof TripSummaryCard>[0]['pricing']
 
+const basis = (vehicleLocked: boolean) =>
+  render(
+    <TripSummaryCard
+      stopCount={1}
+      hasTrip
+      totals={{ ...totals, tripTotalFuelCost: 10 }}
+      pricing={{ ...pricing, fuelPriceBasisLabel: 'UT diesel' }}
+      onManageVehicles={vi.fn()}
+      vehicleLocked={vehicleLocked}
+    />
+  )
+
 const select = (vehicleLocked?: boolean) => {
   render(
     <TripSummaryCard
@@ -45,5 +57,13 @@ describe('TripSummaryCard vehicleLocked', () => {
   it('disables the vehicle picker and says why when locked', () => {
     expect(select(true).disabled).toBe(true)
     expect(screen.getByText("Locked while editing another user's trip")).toBeTruthy()
+  })
+
+  it('hides the fuel price basis only when locked', () => {
+    basis(false)
+    expect(screen.getByText('Fuel price basis')).toBeTruthy()
+    cleanup()
+    basis(true)
+    expect(screen.queryByText('Fuel price basis')).toBeNull()
   })
 })
