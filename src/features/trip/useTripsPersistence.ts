@@ -120,6 +120,10 @@ export function useTripsPersistence({
   // Admin mode: a sync (or "Load saved version") removed the trip the editor had open.
   const [focusRemoved, setFocusRemoved] = useState(false)
   const focusRemovalsRef = useRef(0)
+  // Admin mode: trips whose stored copy the server cannot read. Never saved again, because the
+  // API checks only the version and a save would overwrite the stored row.
+  const [unreadableIds, setUnreadableIds] = useState<ReadonlySet<string>>(() => new Set())
+  const unreadableRef = useRef<Set<string>>(new Set())
   // Focus moved to another trip: the removal has been dealt with.
   if (focusRemoved && tripsState.currentTripId !== null) setFocusRemoved(false)
   // Trips whose first save is in flight, and those of them deleted before it resolved.
@@ -138,7 +142,10 @@ export function useTripsPersistence({
   const hasDirtyTrips = useCallback(
     () =>
       pendingDeletesRef.current.size > 0 ||
-      latestStateRef.current.trips.some((trip) => savedTripsRef.current.get(trip.id) !== trip),
+      latestStateRef.current.trips.some(
+        (trip) =>
+          savedTripsRef.current.get(trip.id) !== trip && !unreadableRef.current.has(trip.id),
+      ),
     [],
   )
   const needsSave = useCallback(
@@ -178,6 +185,28 @@ export function useTripsPersistence({
       setTripsState(without)
     },
     [api],
+  )
+
+  const markUnreadable = useCallback((tripId: string) => {
+    if (unreadableRef.current.has(tripId)) return
+    unreadableRef.current.add(tripId)
+    // Counted like a removal, so a "Done" that discovers it stays to show the notice.
+    if (latestStateRef.current.currentTripId === tripId) focusRemovalsRef.current += 1
+    if (!unmountedRef.current) setUnreadableIds(new Set(unreadableRef.current))
+  }, [])
+
+  /**
+   * A save conflict without a current trip means deleted or unreadable; only a fresh list tells.
+   * A failed reload counts as deleted.
+   */
+  const reloadShowsUnreadable = useCallback(
+    async (tripId: string): Promise<boolean> => {
+      const result = await api.loadTrips().catch(() => null)
+      if (result?.kind !== 'loaded' || !result.unreadableTripIds?.includes(tripId)) return false
+      markUnreadable(tripId)
+      return true
+    },
+    [api, markUnreadable],
   )
 
   const runFlush = useCallback(async (): Promise<FlushOutcome> => {
@@ -229,6 +258,7 @@ export function useTripsPersistence({
       for (const trip of dirtyTrips) {
         // Deleted while an earlier save of this pass was in flight: saving would bring it back.
         if (!latestStateRef.current.trips.some((t) => t.id === trip.id)) continue
+        if (unreadableRef.current.has(trip.id)) continue
         const baseVersion = versionsRef.current[trip.id] ?? null
         if (baseVersion === null) creatingRef.current.add(trip.id)
         const result = await api.saveTrip(trip, baseVersion).finally(() => {
@@ -253,7 +283,8 @@ export function useTripsPersistence({
           continue
         } else if (result.kind === 'conflict' && result.current === null && api.adminEdit) {
           // The owner deleted it: a remote delete, never something to "keep" and re-create.
-          forgetTrip(trip.id)
+          // Unless it is only unreadable: then the edits stay on screen.
+          if (!(await reloadShowsUnreadable(trip.id))) forgetTrip(trip.id)
         } else if (result.kind === 'conflict') {
           conflictsRef.current = { ...conflictsRef.current, [trip.id]: result.current }
           if (!unmountedRef.current) setConflicts(conflictsRef.current)
@@ -295,7 +326,7 @@ export function useTripsPersistence({
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
     }
     return outcome
-  }, [api, forgetTrip, hasDirtyTrips, scheduleRetry])
+  }, [api, forgetTrip, hasDirtyTrips, reloadShowsUnreadable, scheduleRetry])
 
   // Serialises flushes: a caller arriving mid-flush waits, then runs its own pass.
   const flush = useCallback(async (): Promise<FlushOutcome> => {
@@ -440,11 +471,15 @@ export function useTripsPersistence({
             ? { ...prev, trips: prev.trips.map((trip) => (trip.id === tripId ? current.trip : trip)) }
             : { ...prev, trips: [...prev.trips, current.trip] },
         )
+      } else if (api.adminEdit) {
+        void reloadShowsUnreadable(tripId).then((unreadable) => {
+          if (!unreadable) forgetTrip(tripId)
+        })
       } else {
         forgetTrip(tripId)
       }
     },
-    [clearConflict, forgetTrip],
+    [api, clearConflict, forgetTrip, reloadShowsUnreadable],
   )
 
   const syncRunningRef = useRef(false)
@@ -508,18 +543,31 @@ export function useTripsPersistence({
           if (mode === 'manual') report('Your trips changed while syncing — press Sync again.')
           return
         }
+        const focusedId = latestStateRef.current.currentTripId
+        if (
+          focusedId !== null &&
+          !result.trips.some((entry) => entry.trip.id === focusedId) &&
+          result.unreadableTripIds?.includes(focusedId)
+        ) {
+          markUnreadable(focusedId)
+        }
+        // An unreadable trip is not gone: the merge sees the local copy in its place.
+        const kept = latestStateRef.current.trips
+          .filter((trip) => unreadableRef.current.has(trip.id))
+          .map((trip) => ({ trip, version: versionsRef.current[trip.id] }))
+        const serverTrips = withNewerSaves(
+          result.trips,
+          versionsBeforeLoad,
+          versionsRef.current,
+          savedTripsRef.current,
+        ).filter((entry) => !unreadableRef.current.has(entry.trip.id))
         const merged = mergeServerTrips({
           local: latestStateRef.current,
           savedTrips: savedTripsRef.current,
           versions: versionsRef.current,
           pendingDeletes: pendingDeletesRef.current,
           server: {
-            trips: withNewerSaves(
-              result.trips,
-              versionsBeforeLoad,
-              versionsRef.current,
-              savedTripsRef.current,
-            ),
+            trips: [...serverTrips, ...kept],
             currentTripId: result.currentTripId,
           },
           keepFocus: api.adminEdit,
@@ -567,7 +615,7 @@ export function useTripsPersistence({
         if (!unmountedRef.current) setIsSyncing(false)
       }
     },
-    [api, flush, needsSave, scheduleRetry],
+    [api, flush, markUnreadable, needsSave, scheduleRetry],
   )
 
   // Auto-sync when the tab regains focus. Never on mount, never from timers, and only when
@@ -655,5 +703,7 @@ export function useTripsPersistence({
     importIntoAccount,
     notifySessionExpired,
     focusedTripDeletedRemotely: focusRemoved,
+    focusedTripUnreadable:
+      tripsState.currentTripId !== null && unreadableIds.has(tripsState.currentTripId),
   }
 }

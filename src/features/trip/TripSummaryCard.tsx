@@ -1,3 +1,7 @@
+import './TripSummaryCard.css'
+import { useId, useState } from 'react'
+import { Icon } from '../../components/common/Icon'
+import type { IconName } from '../../components/common/Icon'
 import { formatDistance } from '../../domain/trip/distance'
 import type { useTripFuelPricing } from './useTripFuelPricing'
 import type { useTripTotals } from './useTripTotals'
@@ -10,6 +14,25 @@ type TripSummaryCardProps = {
   onManageVehicles: () => void
   /** When true, the trip's vehicle cannot be changed. */
   vehicleLocked?: boolean
+}
+
+function Chip({ icon, value, label }: { icon: IconName; value: string | number; label: string }) {
+  return (
+    <div className="trip-summary-chip">
+      <Icon name={icon} size={16} />
+      <strong>{value}</strong>
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="trip-summary-row">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  )
 }
 
 export function TripSummaryCard({
@@ -31,36 +54,29 @@ export function TripSummaryCard({
     formatDeltaCurrency,
   } = totals
   const { garage, selectedTripVehicleId, setTripVehicle, fuelPriceBasisLabel } = pricing
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsId = useId()
   return (
-    <div className="hero-card">
-      <div className="hero-card-row">
-        <span>Stops</span>
-        <strong>{stopCount}</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Maps</span>
-        <strong>OpenStreetMap</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Weather</span>
-        <strong>Hybrid (NOAA+Climate)</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Total Distance</span>
-        <strong>
-          {tripTotalDistanceMeters > 0 ? formatDistance(tripTotalDistanceMeters) : 'N/A'}
-        </strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Estimated Fuel Cost</span>
-        <strong>
-          {tripTotalFuelCost > 0 ? `$${tripTotalFuelCost.toFixed(2)}` : 'Data not available'}
-        </strong>
+    <div className="trip-summary">
+      <div className="trip-summary-chips">
+        <Chip icon="list" value={stopCount} label="Stops" />
+        <Chip
+          icon="route"
+          value={tripTotalDistanceMeters > 0 ? formatDistance(tripTotalDistanceMeters) : 'N/A'}
+          label="Total Distance"
+        />
+        <Chip
+          icon="fuel"
+          value={
+            tripTotalFuelCost > 0 ? `$${tripTotalFuelCost.toFixed(2)}` : 'Data not available'
+          }
+          label="Estimated Fuel Cost"
+        />
       </div>
       {hasTrip && (
-        <div className="hero-card-row hero-card-vehicle-row">
+        <div className="trip-summary-vehicle">
           <label htmlFor="trip-vehicle-select">Vehicle</label>
-          <div className="hero-card-vehicle-controls">
+          <div className="trip-summary-vehicle-controls">
             <select
               id="trip-vehicle-select"
               aria-label="Vehicle for this trip"
@@ -86,35 +102,31 @@ export function TripSummaryCard({
           {vehicleLocked && <small>Locked while editing another user's trip</small>}
         </div>
       )}
-      {/* Locked costs are the owner's saved ones, so current prices are not their basis. */}
-      {!vehicleLocked && tripTotalFuelCost > 0 && fuelPriceBasisLabel && (
-        <div className="hero-card-row">
-          <span>Fuel price basis</span>
-          <strong>{fuelPriceBasisLabel}</strong>
+      <button
+        type="button"
+        className="trip-summary-disclosure"
+        aria-expanded={detailsOpen}
+        aria-controls={detailsOpen ? detailsId : undefined}
+        onClick={() => setDetailsOpen((open) => !open)}
+      >
+        Trip details
+        <Icon name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={16} />
+      </button>
+      {detailsOpen && (
+        <div id={detailsId} className="trip-summary-details">
+          <Detail label="Maps" value="OpenStreetMap" />
+          <Detail label="Weather" value="Hybrid (NOAA+Climate)" />
+          {/* Locked costs are the owner's saved ones, so current prices are not their basis. */}
+          {!vehicleLocked && tripTotalFuelCost > 0 && fuelPriceBasisLabel && (
+            <Detail label="Fuel price basis" value={fuelPriceBasisLabel} />
+          )}
+          <Detail label="Actual Stop Expenses" value={`$${tripTotalActualCost.toFixed(2)}`} />
+          <Detail label="Actual Gas" value={`$${tripTotalActualGasCost.toFixed(2)}`} />
+          <Detail label="Actual Food" value={`$${tripTotalActualFoodCost.toFixed(2)}`} />
+          <Detail label="Actual Misc" value={`$${tripTotalActualMiscCost.toFixed(2)}`} />
+          <Detail label="Fuel Delta (Est vs Actual)" value={formatDeltaCurrency(tripFuelDelta)} />
         </div>
       )}
-      <div className="hero-card-row">
-        <span>Actual Stop Expenses</span>
-        <strong>
-          ${tripTotalActualCost.toFixed(2)}
-        </strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Actual Gas</span>
-        <strong>${tripTotalActualGasCost.toFixed(2)}</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Actual Food</span>
-        <strong>${tripTotalActualFoodCost.toFixed(2)}</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Actual Misc</span>
-        <strong>${tripTotalActualMiscCost.toFixed(2)}</strong>
-      </div>
-      <div className="hero-card-row">
-        <span>Fuel Delta (Est vs Actual)</span>
-        <strong>{formatDeltaCurrency(tripFuelDelta)}</strong>
-      </div>
     </div>
   )
 }

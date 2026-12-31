@@ -9,7 +9,12 @@ type PlannerArgs = {
   initialState: TripsState
   initialVersions: Record<string, number>
   tripsApi: TripsApi
-  adminEdit: { owner: TripOwner; onExit: () => void; onTripDeleted: () => void }
+  adminEdit: {
+    owner: TripOwner
+    onExit: () => void
+    onTripDeleted: () => void
+    onTripUnreadable: () => void
+  }
 }
 
 interface AdminTripEditorProps {
@@ -36,6 +41,7 @@ export function AdminTripEditor({
   const [tripsApi] = useState(() => createAdminTripsApi(owner.id))
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [unreadable, setUnreadable] = useState(false)
   const expiredRef = useRef(onSessionExpired)
   useEffect(() => {
     expiredRef.current = onSessionExpired
@@ -68,17 +74,28 @@ export function AdminTripEditor({
   }, [tripsApi, tripId, attempt])
 
   if (load.kind === 'ready') {
-    return renderPlanner({
-      initialState: load.initialState,
-      initialVersions: load.initialVersions,
-      tripsApi,
-      adminEdit: {
-        owner,
-        onExit: () => onExit(),
-        onTripDeleted: () =>
-          onExit(`${owner.email} deleted the trip you were editing. Returned to the trips list.`),
-      },
-    })
+    return (
+      <>
+        {unreadable ? (
+          <p role="alert" className="admin-error">
+            The stored copy of this trip can't be read, so changes to it can't be saved. Your edits
+            stay on screen until you exit.
+          </p>
+        ) : null}
+        {renderPlanner({
+          initialState: load.initialState,
+          initialVersions: load.initialVersions,
+          tripsApi,
+          adminEdit: {
+            owner,
+            onExit: () => onExit(),
+            onTripDeleted: () =>
+              onExit(`${owner.email} deleted the trip you were editing. Returned to the trips list.`),
+            onTripUnreadable: () => setUnreadable(true),
+          },
+        })}
+      </>
+    )
   }
 
   return (

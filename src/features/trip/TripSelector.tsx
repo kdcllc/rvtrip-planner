@@ -1,3 +1,4 @@
+import './TripSelector.css'
 import { useState, useRef, useEffect } from 'react'
 import type { TripsState } from '../../domain/trip/types'
 import { getTripsSortedByRecent } from '../../services/storage/tripStorage'
@@ -115,7 +116,7 @@ export function TripSelector({
           className="trip-selector-button"
           onClick={() => setIsOpen(!isOpen)}
         >
-          {currentTrip ? currentTrip.name : 'No trips yet'}
+          <span className="trip-selector-name">{currentTrip ? currentTrip.name : 'No trips yet'}</span>
           <span className="trip-selector-arrow">{isOpen ? '▼' : '▶'}</span>
         </button>
 

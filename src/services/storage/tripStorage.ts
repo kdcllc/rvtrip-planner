@@ -25,7 +25,13 @@ type CommonFailure =
   | { kind: 'session-expired' }
 
 export type LoadTripsResult =
-  | { kind: 'loaded'; trips: VersionedTrip[]; currentTripId: string | null }
+  | {
+      kind: 'loaded'
+      trips: VersionedTrip[]
+      currentTripId: string | null
+      /** Stored trips the server cannot parse; only admin responses report them. */
+      unreadableTripIds?: string[]
+    }
   | CommonFailure
   | { kind: 'error'; message: string }
 
@@ -80,8 +86,17 @@ function toLoadResult(result: ApiResult<GetTripsResponse>): LoadTripsResult {
   if (!data || !Array.isArray(data.trips)) {
     return { kind: 'error', message: 'Invalid trips response' }
   }
-  return { kind: 'loaded', trips: data.trips.map((entry) => ({ ...entry, trip: foldTripStops(entry.trip) })), currentTripId: data.currentTripId ?? null }
+  const unreadable = (data as { unreadableTrips?: unknown }).unreadableTrips
+  return {
+    kind: 'loaded',
+    trips: data.trips.map((entry) => ({ ...entry, trip: foldTripStops(entry.trip) })),
+    currentTripId: data.currentTripId ?? null,
+    ...(Array.isArray(unreadable) ? { unreadableTripIds: toUnreadableIds(unreadable) } : {}),
+  }
 }
+
+const toUnreadableIds = (entries: ({ id?: unknown } | null)[]): string[] =>
+  entries.flatMap((entry) => (typeof entry?.id === 'string' ? [entry.id] : []))
 
 const isConflictCurrent = (value: unknown): VersionedTrip | null =>
   value && typeof value === 'object' && 'trip' in value && 'version' in value

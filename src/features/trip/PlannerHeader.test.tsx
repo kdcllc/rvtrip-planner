@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TripsState } from '../../domain/trip/types'
 import * as storage from '../../services/storage/tripStorage'
+import { ThemeContext } from '../../hooks/themeContext'
 import { PlannerHeader } from './PlannerHeader'
 import { RETRY_MAX_MS } from './plannerTiming'
 import { useTripsPersistence } from './useTripsPersistence'
@@ -16,7 +17,13 @@ vi.mock('../../services/storage/tripStorage', () => ({
 vi.mock('./TripSelector', () => ({
   TripSelector: () => <button type="button">Delete trip</button>,
 }))
-vi.mock('../../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
+// Renders the real toggle only for tests that supply a theme.
+vi.mock('../../components/common/ThemeToggle', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../components/common/ThemeToggle')>()
+  const { useContext } = await import('react')
+  const { ThemeContext } = await import('../../hooks/themeContext')
+  return { ThemeToggle: () => (useContext(ThemeContext) ? <actual.ThemeToggle /> : null) }
+})
 
 const saveTrip = vi.mocked(storage.saveTrip)
 const failure = { kind: 'error', message: 'offline', retryable: true } as const
@@ -154,12 +161,15 @@ describe('PlannerHeader sign-out prompt', () => {
 
 describe('PlannerHeader admin edit mode', () => {
   const adminEdit = { owner: { email: 'owner@x.test' } }
-  const exportsStub = ['Admin', 'Sign out', 'Sync', '📂 Load trip', 'Delete trip']
+  const exportsStub = ['Admin', 'Sign out', 'Sync', 'Delete trip']
 
   it('shows the banner and hides account-level controls', () => {
     render(<Harness adminEdit={adminEdit} />)
     expect(screen.getByRole('status').textContent).toContain("Editing owner@x.test's trip")
     for (const name of exportsStub) expect(screen.queryByRole('button', { name })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Save trip' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Load trip' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
   })
 
@@ -192,5 +202,206 @@ describe('PlannerHeader Admin button focus', () => {
     view.rerender(header(true))
     view.rerender(header(false))
     expect(document.activeElement).toBe(admin)
+  })
+})
+
+describe('PlannerHeader actions', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const setup = ({ hasStops = true, isAdmin = true } = {}) => {
+    const spies = {
+      exportTrips: vi.fn(),
+      exportAllTrips: vi.fn(),
+      setShowImportModal: vi.fn(),
+      exportCalendar: vi.fn(),
+      exportTripPdf: vi.fn(),
+      setShowAdmin: vi.fn(),
+      syncTrips: vi.fn(),
+      handleSignOutClick: vi.fn(),
+      onOpenVehicleSettings: vi.fn(),
+    }
+    render(
+      <PlannerHeader
+        persistence={
+          {
+            tripsState: initialState,
+            conflicts: {},
+            saveBanner: { kind: 'none' },
+            signOutPrompt: null,
+            syncTrips: spies.syncTrips,
+            handleSignOutClick: spies.handleSignOutClick,
+          } as never
+        }
+        tripExports={spies as never}
+        actions={{} as never}
+        hasStops={hasStops}
+        isAdmin={isAdmin}
+        notice="Heads up"
+        userEmail={null}
+        onOpenVehicleSettings={spies.onOpenVehicleSettings}
+      />,
+    )
+    return spies
+  }
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  const choose = (name: string) => {
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+  }
+  const menuActions = [
+    ['Save trip', 'exportTrips'],
+    ['Download all trips', 'exportAllTrips'],
+    ['Load trip', 'setShowImportModal'],
+    ['Export to Calendar', 'exportCalendar'],
+    ['Print / PDF', 'exportTripPdf'],
+    ['Vehicle Settings', 'onOpenVehicleSettings'],
+  ] as const
+  const accountActions = [
+    ['Admin', 'setShowAdmin'],
+    ['Sync', 'syncTrips'],
+    ['Sign out', 'handleSignOutClick'],
+  ] as const
+
+  it('calls each handler from the visible buttons and the menu', () => {
+    const spies = setup()
+    for (const [name, spy] of accountActions) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(spies[spy]).toHaveBeenCalledTimes(1)
+    }
+    for (const [name, spy] of menuActions) {
+      choose(name)
+      expect(spies[spy]).toHaveBeenCalledTimes(1)
+    }
+    expect(screen.getByText('Heads up')).toBeTruthy()
+  })
+
+  it('moves account actions into the menu on mobile', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const spies = setup()
+    for (const [name, spy] of accountActions) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+      choose(name)
+      expect(spies[spy]).toHaveBeenCalledTimes(1)
+    }
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus()
+    expect(screen.getByText('All changes saved')).toBeTruthy()
+  })
+
+  it('disables stop-dependent items and hides Admin from non-admins', () => {
+    setup({ hasStops: false, isAdmin: false })
+    expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull()
+    openMenu()
+    for (const name of ['Export to Calendar', 'Print / PDF']) {
+      expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true')
+    }
+  })
+})
+
+const stubMobile = () =>
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+
+const stubHeader = ({
+  persistence = {},
+  showAdmin = false,
+  adminEdit,
+}: {
+  persistence?: object
+  showAdmin?: boolean
+  adminEdit?: { owner: { email: string } }
+} = {}) => (
+  <PlannerHeader
+    persistence={
+      {
+        tripsState: initialState,
+        conflicts: {},
+        saveBanner: { kind: 'none' },
+        signOutPrompt: null,
+        hasUnsaved: false,
+        ...persistence,
+      } as never
+    }
+    tripExports={{ showAdmin, setShowAdmin: vi.fn() } as never}
+    actions={{} as never}
+    hasStops={false}
+    isAdmin
+    notice=""
+    userEmail={null}
+    onOpenVehicleSettings={vi.fn()}
+    adminEdit={adminEdit}
+  />
+)
+
+const trigger = () => screen.getByRole('button', { name: 'More actions' })
+
+describe('PlannerHeader mobile focus and state', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('returns focus to the menu trigger on sign-out Cancel', () => {
+    stubMobile()
+    render(stubHeader({ persistence: { signOutPrompt: {}, cancelSignOut: vi.fn() } }))
+    expect(trigger()).not.toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(trigger()).toHaveFocus()
+  })
+
+  it('returns focus to the menu trigger when Admin closes', () => {
+    stubMobile()
+    const view = render(stubHeader())
+    view.rerender(stubHeader({ showAdmin: true }))
+    expect(trigger()).not.toHaveFocus()
+    view.rerender(stubHeader())
+    expect(trigger()).toHaveFocus()
+  })
+
+  it('omits account-level items from the menu in admin edit', () => {
+    stubMobile()
+    render(stubHeader({ adminEdit: { owner: { email: 'owner@x.test' } } }))
+    fireEvent.click(trigger())
+    expect(screen.getByRole('menuitem', { name: 'Save trip' })).toBeTruthy()
+    for (const name of ['Sync', 'Admin', 'Sign out', 'Load trip']) {
+      expect(screen.queryByRole('menuitem', { name })).toBeNull()
+    }
+  })
+
+  it.each([
+    ['Save conflict', { conflicts: { t1: {} } }],
+    ['Not saved', { saveBanner: { kind: 'error', message: 'offline' } }],
+    ['Saving…', { hasUnsaved: true }],
+  ])('shows the "%s" indicator', (text, persistence) => {
+    stubMobile()
+    render(stubHeader({ persistence }))
+    expect(screen.getByText(text)).toBeTruthy()
+  })
+
+  it('shows visible "Syncing…" status while syncing', () => {
+    stubMobile()
+    render(stubHeader({ persistence: { isSyncing: true } }))
+    expect(screen.getByText('Syncing…')).toBeTruthy()
+  })
+})
+
+describe('PlannerHeader theme control', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['desktop', 'mobile'])('calls toggleTheme on %s', (layout) => {
+    if (layout === 'mobile') stubMobile()
+    const toggleTheme = vi.fn()
+    render(
+      <ThemeContext.Provider value={{ theme: 'light', toggleTheme } as never}>
+        {stubHeader()}
+      </ThemeContext.Provider>,
+    )
+    if (layout === 'mobile') fireEvent.click(trigger())
+    const role = layout === 'mobile' ? 'menuitem' : 'button'
+    fireEvent.click(screen.getByRole(role, { name: 'Switch to dark theme' }))
+    expect(toggleTheme).toHaveBeenCalledTimes(1)
   })
 })

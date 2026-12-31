@@ -14,7 +14,6 @@ vi.mock('../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
 vi.mock('../features/map/TripMap', () => ({ TripMap: () => <div data-testid="trip-map" /> }))
 vi.mock('../features/trip/TripSelector', () => ({ TripSelector: () => null }))
 vi.mock('../features/trip/VehicleSettingsModal', () => ({ VehicleSettingsModal: () => null }))
-vi.mock('../components/common/FloatingActionButtons', () => ({ FloatingActionButtons: () => null }))
 vi.mock('../hooks/useVehicleSettings', () => {
   const garage = {
     vehicles: [

@@ -87,7 +87,6 @@ vi.mock('../features/trip/TripSelector', () => ({
 }))
 vi.mock('../features/trip/VehicleSettingsModal', () => ({ VehicleSettingsModal: () => null }))
 vi.mock('../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
-vi.mock('../components/common/FloatingActionButtons', () => ({ FloatingActionButtons: () => null }))
 vi.mock('../hooks/useVehicleSettings', () => {
   const garage = {
     vehicles: [{ id: 'v1', name: '', fuelType: 'gasoline', mpg: 10, tankGallons: null }],
@@ -508,6 +507,9 @@ describe('browser-local trip import', () => {
   })
 })
 
+const openMenu = async () =>
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+
 describe('downloads', () => {
   const stubDownload = () => {
     const blobs: Blob[] = []
@@ -527,7 +529,8 @@ describe('downloads', () => {
     setAuth('authenticated')
     const { blobs, names } = stubDownload()
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /download all trips/i }))
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /download all trips/i }))
     expect(names).toHaveLength(1)
     expect(names[0]).toMatch(/^rv-trips-backup-\d{4}-\d{2}-\d{2}\.json$/)
     const payload = JSON.parse(await readBlob(blobs[0]))
@@ -540,7 +543,8 @@ describe('downloads', () => {
     setAuth('authenticated')
     mocks.loadTrips.mockResolvedValue({ kind: 'loaded', trips: [], currentTripId: null })
     render(<App />)
-    expect(await screen.findByRole('button', { name: /download all trips/i })).toBeDisabled()
+    await openMenu()
+    expect(screen.getByRole('menuitem', { name: /download all trips/i })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('per-trip download saves that trip as a single-trip file', async () => {
@@ -558,7 +562,8 @@ describe('import file modal', () => {
     setAuth('authenticated')
     mocks.importTrips.mockResolvedValue({ kind: 'imported', imported: ['f1'], skipped: [] })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /load trip/i }))
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /load trip/i }))
     const dialog = screen.getByRole('dialog')
     const file = new File(
       [
@@ -584,7 +589,8 @@ describe('import file modal', () => {
   it('shows parse errors inside the modal', async () => {
     setAuth('authenticated')
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /load trip/i }))
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /load trip/i }))
     const dialog = screen.getByRole('dialog')
     const file = new File(['not json'], 'bad.json', { type: 'application/json' })
     fireEvent.change(within(dialog).getByLabelText('Trip file'), { target: { files: [file] } })

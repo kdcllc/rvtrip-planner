@@ -108,7 +108,7 @@ const openEditor = async (stops: object[] = [], others: object[] = []) => {
 }
 
 /** Reordering stops is an explicit edit; open the editor with at least two stops. */
-const dirtyTrip = () => click('Move stop right')
+const dirtyTrip = () => click('Move stop down')
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -138,10 +138,12 @@ describe('admin trip editor', () => {
     expect(screen.getByText(/Editing owner@x.test's trip — changes save to their account/)).toBeTruthy()
     expect(screen.getByText("Costs shown are owner@x.test's saved estimates; their vehicle is locked.")).toBeTruthy()
     // The hidden outer planner keeps its own copies, so count only visible controls.
-    for (const name of ['📂 Load trip', 'Sign out', 'Admin', 'Sync']) {
+    for (const name of ['Sign out', 'Admin', 'Sync']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    expect(screen.getByRole('button', { name: 'Print / PDF' })).toBeTruthy()
+    await click('More actions')
+    expect(screen.queryByRole('menuitem', { name: 'Load trip' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Print / PDF' })).toBeTruthy()
     expect(screen.queryByText('Their trip', { selector: 'button *' })).toBeNull()
   })
 
@@ -226,6 +228,29 @@ describe('admin trip editor', () => {
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
     await click('Users')
     expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
+  })
+
+  it('shows an unreadable notice, not a deleted one, and stays open', async () => {
+    vi.mocked(apiPut).mockResolvedValue({ kind: 'validation-failure', status: 409 } as never)
+    await openEditor(staleStops)
+    const unreadableTrips = [{ id: 't9', name: 'Their trip' }]
+    vi.mocked(apiGet).mockImplementation(async (path: string) =>
+      path === '/api/manage/users'
+        ? ok({ users: [owner] })
+        : ok({ owner, trips: [], deletedTrips: [], currentTripId: null, unreadableTrips })
+    )
+    await dirtyTrip()
+    await tick(SAVE_DEBOUNCE_MS + 100)
+    await tick(0)
+    expect(screen.getByRole('alert').textContent).toBe(
+      "The stored copy of this trip can't be read, so changes to it can't be saved. Your edits stay on screen until you exit."
+    )
+    expect(screen.queryByText(/deleted the trip/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    await dirtyTrip()
+    await click('Done')
+    expect(apiPut).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('navigation', { name: 'Admin' })).toBeTruthy()
   })
 
   it('saves another trip\'s unsaved edits before leaving a deleted trip', async () => {
