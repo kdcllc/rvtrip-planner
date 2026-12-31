@@ -313,7 +313,7 @@ describe('TripForm stop drawer: note limit and focus', () => {
 
     expect(save).toBeDisabled()
     expect(save).toHaveAttribute('aria-disabled', 'true')
-    expect(save).toHaveAttribute('aria-describedby', 'stop-notes-limit')
+    expect(save).toHaveAccessibleDescription('Shorten the note by 1 character to save.')
     await user.click(save)
     expect(onUpdateStop).not.toHaveBeenCalled()
     expect(drawer()).toBeInTheDocument()
@@ -327,8 +327,7 @@ describe('TripForm stop drawer: note limit and focus', () => {
     const user = setup()
     renderForm([{ ...SAVED_STOP, note: 'x'.repeat(2001) }])
     await openEdit(user)
-    const reason = 'Note is over the limit by 1 characters. Open Notes to shorten it.'
-    expect(screen.queryByText(reason)).not.toBeInTheDocument()
+    const reason = 'Shorten the note by 1 character to save.'
 
     await user.click(screen.getByText('Notes', { selector: 'summary span' }))
     await act(async () => {
@@ -338,6 +337,7 @@ describe('TripForm stop drawer: note limit and focus', () => {
     expect(screen.getByLabelText('Note')).not.toBeVisible()
     expect(screen.getByText(reason)).toBeVisible()
     expect(button('Save Changes')).toBeDisabled()
+    expect(button('Save Changes')).toHaveAccessibleDescription(reason)
   })
 
   it('wraps Tab inside the drawer and returns focus to the opener on close', async () => {

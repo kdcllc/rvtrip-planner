@@ -8,6 +8,7 @@ import {
 import type { SuggestionItem } from './StopFormFields'
 import type { TripStop } from '../../domain/trip/types'
 import type { MapBounds } from '../../services/campsiteSearch'
+import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import './StopDrawer.css'
 
@@ -140,6 +141,8 @@ const StopDrawerPanel = ({
     return () => clearTimeout(timer)
   }, [])
 
+  const noteExcess = (formValues.note || '').length - STOP_NOTE_MAX_LENGTH
+
   const drawerTitle =
     mode === 'add'
       ? 'Add New Stop'
@@ -230,6 +233,11 @@ const StopDrawerPanel = ({
         )}
 
         <div className="stop-drawer-footer">
+          {isNoteOverLimit && prompt !== 'delete' && (
+            <p id="stop-save-reason" className="field-error footer-save-reason">
+              Shorten the note by {noteExcess} {noteExcess === 1 ? 'character' : 'characters'} to save.
+            </p>
+          )}
           <div className="footer-actions-left">
             {mode === 'edit' && onDelete && prompt !== 'delete' && (
               <button
@@ -276,7 +284,7 @@ const StopDrawerPanel = ({
                 onClick={onSave}
                 disabled={isNoteOverLimit}
                 aria-disabled={isNoteOverLimit}
-                aria-describedby={isNoteOverLimit ? 'stop-notes-limit' : undefined}
+                aria-describedby={isNoteOverLimit ? 'stop-save-reason' : undefined}
               >
                 {mode === 'add' ? 'Add Stop' : 'Save Changes'}
               </button>

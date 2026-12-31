@@ -42,7 +42,7 @@ export const StopNotesSection = ({
           {!overLimit && noteRemaining <= NOTE_WARN_THRESHOLD
             ? noteRemaining === 0
               ? 'Character limit reached.'
-              : `${noteRemaining} characters left.`
+              : `${noteRemaining} ${noteRemaining === 1 ? 'character' : 'characters'} left.`
             : ''}
         </p>
         <textarea
@@ -59,7 +59,7 @@ export const StopNotesSection = ({
         />
         {overLimit && (
           <p id="stop-notes-limit" className="field-error" role="status">
-            {-noteRemaining} characters over the limit
+            {-noteRemaining} {noteRemaining === -1 ? 'character' : 'characters'} over the limit
           </p>
         )}
       </div>
