@@ -129,24 +129,29 @@
   margin-bottom: var(--space-1);
 }
 
+/* Trip details sits beside the vehicle row, and wraps under it for a long vehicle name. */
 .planner-layout--mobile .trip-summary {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   padding-bottom: 0;
 }
 
 .planner-layout--mobile .trip-summary > * {
-  grid-column: 1 / -1;
-}
-
-.planner-layout--mobile .trip-summary > .trip-summary-vehicle {
-  grid-column: 1;
+  flex: 1 0 100%;
   min-width: 0;
 }
 
+.planner-layout--mobile .trip-summary > .trip-summary-vehicle {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
 .planner-layout--mobile .trip-summary > .trip-summary-disclosure {
-  grid-column: 2;
+  flex: 1 0 auto;
+  width: auto;
   gap: var(--space-1);
+  padding: 0;
 }
 
 /* Hidden to save room; the select is named by its aria-label. */
@@ -162,9 +167,17 @@
 .planner-layout--mobile .trip-summary-vehicle-controls {
   flex: 1;
   flex-wrap: nowrap;
+  gap: var(--space-1);
 }
 
+/* As wide as the selected name, so it is not cut mid-word (browsers without
+   field-sizing use the longest name). */
 .planner-layout--mobile .trip-summary-vehicle-controls select {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto; min-width: 0;
+  field-sizing: content;
+  max-width: 100%;
+}
+
+.planner-layout--mobile .trip-summary-vehicle-controls button {
+  padding: 0 var(--space-1);
 }

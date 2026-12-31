@@ -504,7 +504,10 @@
 
 /* Touch targets */
 @media (max-width: 768px) {
-  .stop-drawer-footer button {
+  .stop-drawer-footer button,
+  .stop-drawer-close,
+  .stop-drawer-content .campsite-search-section button,
+  .stop-drawer-content .campsite-search-section a {
     min-width: 44px;
     min-height: 44px;
   }
