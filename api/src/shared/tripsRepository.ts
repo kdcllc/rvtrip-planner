@@ -1,7 +1,7 @@
 // SQL adapter of the TripsRepository port, over dbo.user_trips and users.current_trip_id.
 // No retry/sleep on 40613: query() raises DatabaseUnavailableError.
 import { MAX_ID_LENGTH } from '../contract/constants'
-import type { StoredTripRow, TripsRepository } from '../core/trips'
+import type { StoredTripRow, TripAudit, TripsRepository } from '../core/trips'
 import { query, sql } from './db'
 
 const SQL_DUPLICATE_KEY = [2627, 2601]
@@ -23,6 +23,34 @@ const dataParams = (userId: string, tripId: string, data: string) => ({
   ...tripParams(userId, tripId),
   data: { type: sql.NVarChar(sql.MAX), value: data },
 })
+
+// One transaction, as for account changes: the audit row is written only when the update changed a
+// row, and a failed insert rolls the update back.
+const auditedTripChange = (update: string, after = '') => `SET XACT_ABORT ON;
+BEGIN TRAN;
+${update};
+DECLARE @changed int = @@ROWCOUNT;
+IF @changed > 0
+  INSERT INTO dbo.admin_audit (admin_user_id, admin_email, target_user_id, trip_id, action)
+  VALUES (@adminUserId, @adminEmail, @userId, @tripId, @action);
+${after}
+COMMIT;
+SELECT @changed AS changed;`
+
+/** Runs the update (and `after`), audited when asked; true when the update changed a row. */
+async function changeTrip(userId: string, tripId: string, audit: TripAudit | undefined, update: string, after = '') {
+  if (!audit) {
+    const res = await query(`${update};\n${after}`, tripParams(userId, tripId))
+    return (res.rowsAffected?.[0] ?? 0) > 0
+  }
+  const res = await query<{ changed: number }>(auditedTripChange(update, after), {
+    ...tripParams(userId, tripId),
+    adminUserId: { type: sql.UniqueIdentifier, value: audit.adminUserId },
+    adminEmail: { type: sql.NVarChar(sql.MAX), value: audit.adminEmail },
+    action: { type: sql.NVarChar(sql.MAX), value: audit.action },
+  })
+  return (res.recordset[0]?.changed ?? 0) > 0
+}
 
 /**
  * Inserts the trip, or writes it afresh over a soft-deleted row of the same id. A live row is left
@@ -96,24 +124,24 @@ export const tripsRepository: TripsRepository = {
     })
   },
 
-  async softRemove(userId, tripId) {
-    const res = await query(
+  softRemove: (userId, tripId, audit) =>
+    changeTrip(
+      userId,
+      tripId,
+      audit,
       `UPDATE dbo.user_trips SET deleted_at = SYSUTCDATETIME()
-         WHERE user_id = @userId AND trip_id = @tripId AND deleted_at IS NULL;
-       UPDATE dbo.users SET current_trip_id = NULL WHERE id = @userId AND current_trip_id = @tripId;`,
-      tripParams(userId, tripId),
-    )
-    return (res.rowsAffected?.[0] ?? 0) > 0
-  },
+         WHERE user_id = @userId AND trip_id = @tripId AND deleted_at IS NULL`,
+      'UPDATE dbo.users SET current_trip_id = NULL WHERE id = @userId AND current_trip_id = @tripId;',
+    ),
 
-  async restore(userId, tripId) {
-    const res = await query(
+  restore: (userId, tripId, audit) =>
+    changeTrip(
+      userId,
+      tripId,
+      audit,
       `UPDATE dbo.user_trips SET deleted_at = NULL
          WHERE user_id = @userId AND trip_id = @tripId AND deleted_at IS NOT NULL`,
-      tripParams(userId, tripId),
-    )
-    return (res.rowsAffected?.[0] ?? 0) > 0
-  },
+    ),
 
   async listDeleted(userId) {
     const res = await query<{ trip_id: string; name: string | null; deleted_at: Date }>(

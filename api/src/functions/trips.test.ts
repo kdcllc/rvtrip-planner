@@ -21,7 +21,9 @@ vi.mock('../shared/db', async () => {
 })
 vi.mock('../shared/http', async () => {
   const { DatabaseUnavailableError } = await import('../shared/db')
+  const { readBody } = await vi.importActual<typeof import('../shared/http')>('../shared/http')
   return {
+    readBody,
     csrfGuard: h.csrf,
     json: (b: unknown, status = 200) => ({ status, jsonBody: b }),
     error: (status: number, error: string, code?: string) => ({

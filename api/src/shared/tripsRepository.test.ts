@@ -98,6 +98,19 @@ describe('admin soft delete', () => {
     expect(await repo.restore('u', 't')).toBe(false)
   })
 
+  it.each([
+    ['softRemove', 'delete_trip', () => repo.softRemove('u', 't', { adminUserId: 'a', adminEmail: 'a@x.y', action: 'delete_trip' })],
+    ['restore', 'restore_trip', () => repo.restore('u', 't', { adminUserId: 'a', adminEmail: 'a@x.y', action: 'restore_trip' })],
+  ])('%s writes its %s row in the same transaction, only when a row changed', async (_name, _action, call) => {
+    run.mockResolvedValue(result([{ changed: 1 }]))
+    expect(await call()).toBe(true)
+    expect(sent()).toMatch(
+      /^SET XACT_ABORT ON; BEGIN TRAN; UPDATE dbo\.user_trips [^;]*; DECLARE @changed int = @@ROWCOUNT; IF @changed > 0 INSERT INTO dbo\.admin_audit .*COMMIT; SELECT @changed AS changed;$/,
+    )
+    run.mockResolvedValue(result([{ changed: 0 }]))
+    expect(await call()).toBe(false)
+  })
+
   it('listDeleted returns only deleted rows with ISO dates', async () => {
     run.mockResolvedValue(result([{ trip_id: 't', name: null, deleted_at: new Date('2026-02-01T00:00:00Z') }]))
     expect(await repo.listDeleted('u')).toEqual([{ tripId: 't', name: '', deletedAt: '2026-02-01T00:00:00.000Z' }])

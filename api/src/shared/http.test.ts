@@ -1,3 +1,5 @@
+import { MAX_BODY_BYTES } from '../core/trips'
+import { readBody } from './http'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('mssql', () => ({ default: {} }))
@@ -96,5 +98,20 @@ describe('csrfGuard', () => {
   it('falls back to Referer when Origin is absent', () => {
     const noOrigin = withoutOrigin(good)
     expect(csrfGuard(req('POST', { ...noOrigin, referer: `${BASE}/login` }))).toBeNull()
+  })
+})
+
+describe('readBody', () => {
+  const req = (text: string, length: string | null = null) => ({
+    headers: { get: () => length },
+    text: async () => text,
+  })
+
+  it('parses JSON, and rejects invalid and oversize bodies', async () => {
+    expect(await readBody(req('{"a":1}'))).toEqual({ ok: true, body: { a: 1 } })
+    expect(await readBody(req('{'))).toMatchObject({ ok: false, res: { status: 400 } })
+    for (const big of [req('{}', String(MAX_BODY_BYTES + 1)), req(' '.repeat(MAX_BODY_BYTES + 1))]) {
+      expect(await readBody(big)).toMatchObject({ ok: false, res: { status: 413 } })
+    }
   })
 })

@@ -13,11 +13,10 @@ import { MAX_ID_LENGTH } from '../contract/constants'
 import { formatZodError } from '../contract/errors'
 import { deleteUserTrip, editUserTrip, restoreUserTrip, viewUserTrip, viewUserTrips } from '../core/adminTrips'
 import type { AdminTripFailure, AdminTripsDeps } from '../core/adminTrips'
-import { MAX_BODY_BYTES } from '../core/trips'
 import { requireAdmin } from '../shared/admin'
 import { recordAdminAudit } from '../shared/adminAudit'
 import { createAdminRepository } from '../shared/adminRepository'
-import { csrfGuard, error, fromException, json } from '../shared/http'
+import { csrfGuard, error, fromException, json, readBody } from '../shared/http'
 import { tripsRepository } from '../shared/tripsRepository'
 import type { ApiUser } from '../shared/types'
 
@@ -25,6 +24,7 @@ function depsFor(admin: ApiUser): AdminTripsDeps {
   const repo = createAdminRepository(admin)
   return {
     trips: tripsRepository,
+    admin,
     findUser: (id) => repo.getUser(id),
     audit: (action, target) => recordAdminAudit(repo, admin, action, target),
   }
@@ -57,19 +57,6 @@ function route(action: Action, { mutates = false, needsTripId = true } = {}) {
 
 const readJson = (req: HttpRequest): Promise<unknown> => req.json().catch(() => undefined)
 
-/** The user route's body limit, checked on the declared and on the actual size. */
-async function readTripBody(req: HttpRequest): Promise<{ body: unknown } | { tooLarge: HttpResponseInit }> {
-  const tooLarge = { tooLarge: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') }
-  if (Number(req.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge
-  try {
-    const text = await req.text()
-    if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return tooLarge
-    return { body: JSON.parse(text) }
-  } catch {
-    return { body: undefined }
-  }
-}
-
 export const adminListUserTrips = route(
   async (deps, { userId }) => {
     const result = await viewUserTrips(deps, userId)
@@ -85,8 +72,8 @@ export const adminGetUserTrip = route(async (deps, { userId, tripId }) => {
 
 export const adminPutUserTrip = route(
   async (deps, { userId, tripId }, req) => {
-    const read = await readTripBody(req)
-    if ('tooLarge' in read) return read.tooLarge
+    const read = await readBody(req)
+    if (!read.ok) return read.res
     const parsed = AdminPutTripRequestSchema.safeParse(read.body)
     if (!parsed.success) return error(400, formatZodError(parsed.error), 'INVALID_BODY')
     const { trip, baseVersion } = parsed.data

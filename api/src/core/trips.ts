@@ -10,6 +10,9 @@ export type StoredTripRow = { data: string; version: number }
 
 export type DeletedTripRow = { tripId: string; name: string; deletedAt: string }
 
+/** An admin change to record: the row is written with the change, and only if a trip row changed. */
+export type TripAudit = { adminUserId: string; adminEmail: string; action: 'delete_trip' | 'restore_trip' }
+
 /** Every method is scoped to the given user. Reads never return soft-deleted trips. */
 export interface TripsRepository {
   /** Most recently changed first. */
@@ -24,9 +27,9 @@ export interface TripsRepository {
   createIfAbsent(userId: string, tripId: string, data: string): Promise<boolean>
   setCurrentTripId(userId: string, tripId: string | null): Promise<void>
   /** Soft delete: hides the trip (restorable until purged) and clears a selection of it; false when no live row. */
-  softRemove(userId: string, tripId: string): Promise<boolean>
+  softRemove(userId: string, tripId: string, audit?: TripAudit): Promise<boolean>
   /** False when no soft-deleted row. */
-  restore(userId: string, tripId: string): Promise<boolean>
+  restore(userId: string, tripId: string, audit?: TripAudit): Promise<boolean>
   listDeleted(userId: string): Promise<DeletedTripRow[]>
 }
 

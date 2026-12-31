@@ -140,16 +140,21 @@ describe('admin user trips routes', () => {
     const wrong = await adminDeleteUserTrip(mkReq({ body: { confirmName: 'x' } }))
     expect(wrong).toMatchObject({ status: 400, jsonBody: { code: 'CONFIRMATION_MISMATCH' } })
     expect((await adminDeleteUserTrip(mkReq({ body: { confirmName: 'Alaska' } }))).status).toBe(200)
-    expect(h.trips.softRemove).toHaveBeenCalledWith(PAT, 't1')
-    expect(h.admin.insertAudit.mock.calls).toEqual([
-      [expect.objectContaining({ action: 'delete_trip', adminUserId: ADMIN.id, targetUserId: PAT, tripId: 't1' })],
+    expect(h.trips.softRemove.mock.calls).toEqual([
+      [PAT, 't1', { adminUserId: ADMIN.id, adminEmail: ADMIN.email, action: 'delete_trip' }],
     ])
+    expect(h.admin.insertAudit).not.toHaveBeenCalled()
   })
 
   it('restores a deleted trip and writes the audit row', async () => {
     h.trips.listDeleted.mockResolvedValue([{ tripId: 't1', name: 'Alaska', deletedAt: '2026-02-01' }])
     h.trips.restore.mockResolvedValue(true)
     expect((await adminRestoreUserTrip(mkReq())).status).toBe(200)
-    expect(h.admin.insertAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'restore_trip' }))
+    expect(h.trips.restore).toHaveBeenCalledWith(PAT, 't1', {
+      adminUserId: ADMIN.id,
+      adminEmail: ADMIN.email,
+      action: 'restore_trip',
+    })
+    expect(h.admin.insertAudit).not.toHaveBeenCalled()
   })
 })

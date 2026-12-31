@@ -22,7 +22,9 @@ const repo = {
 }
 const findUser = vi.fn()
 const audit = vi.fn()
-const deps: AdminTripsDeps = { trips: repo as unknown as TripsRepository, findUser, audit }
+const admin = { id: 'a1', email: 'a@x.y' }
+const deps: AdminTripsDeps = { trips: repo as unknown as TripsRepository, admin, findUser, audit }
+const audited = (action: string) => ({ adminUserId: 'a1', adminEmail: 'a@x.y', action })
 const changes = [repo.create, repo.replace, repo.softRemove, repo.restore, repo.setCurrentTripId]
 
 beforeEach(() => {
@@ -118,7 +120,7 @@ describe('admin trips', () => {
     repo.listRows.mockResolvedValue([stored])
     expect(await deleteUserTrip(deps, USER, stored.tripId, 'nope')).toMatchObject({ code: 'CONFIRMATION_MISMATCH' })
     expect(await deleteUserTrip(deps, USER, stored.tripId, confirm)).toEqual({ ok: true, value: null })
-    expect(repo.softRemove).toHaveBeenCalledWith(USER, stored.tripId)
+    expect(repo.softRemove).toHaveBeenCalledWith(USER, stored.tripId, audited('delete_trip'))
   })
 
   it('restores a deleted unreadable trip', async () => {
@@ -133,20 +135,34 @@ describe('admin trips', () => {
     expect(repo.softRemove).not.toHaveBeenCalled()
     expect(audit).not.toHaveBeenCalled()
     expect(await deleteUserTrip(deps, USER, 't1', ' Alaska ')).toEqual({ ok: true, value: null })
-    expect(repo.softRemove).toHaveBeenCalledWith(USER, 't1')
-    expect(audit).toHaveBeenCalledWith('delete_trip', { userId: USER, tripId: 't1' })
+    expect(repo.softRemove).toHaveBeenCalledWith(USER, 't1', audited('delete_trip'))
+    expect(audit).not.toHaveBeenCalled()
   })
 
   it('restores only a soft-deleted trip', async () => {
     expect(await restoreUserTrip(deps, USER, 't1')).toMatchObject({ status: 404, missing: 'trip' })
     expect(repo.restore).not.toHaveBeenCalled()
     expect(await calls.restore(USER)).toEqual({ ok: true, value: null })
-    expect(audit).toHaveBeenCalledWith('restore_trip', { userId: USER, tripId: 't9' })
+    expect(repo.restore).toHaveBeenCalledWith(USER, 't9', audited('restore_trip'))
+    expect(audit).not.toHaveBeenCalled()
   })
 
-  it.each(['edit', 'delete', 'restore'] as const)('%s changes nothing when the audit row fails', async (name) => {
+  it('edit changes nothing when the audit row fails', async () => {
     audit.mockRejectedValue(new Error('down'))
-    await expect(calls[name](USER)).rejects.toThrow('down')
+    await expect(calls.edit(USER)).rejects.toThrow('down')
     for (const f of changes) expect(f).not.toHaveBeenCalled()
+  })
+
+  it.each(['delete', 'restore'] as const)('%s that changes nothing is 404 and writes no audit row', async (name) => {
+    repo.softRemove.mockResolvedValue(false)
+    repo.restore.mockResolvedValue(false)
+    expect(await calls[name](USER)).toMatchObject({ status: 404, missing: 'trip' })
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  it.each(['delete', 'restore'] as const)('%s fails when its audited transaction fails', async (name) => {
+    repo.softRemove.mockRejectedValue(new Error('down'))
+    repo.restore.mockRejectedValue(new Error('down'))
+    await expect(calls[name](USER)).rejects.toThrow('down')
   })
 })

@@ -4,13 +4,18 @@ import type { AdminAuditAction, AdminUserTripsResponse } from '../contract/admin
 import type { VersionedTrip } from '../contract/api'
 import type { Trip } from '../contract/trip'
 import { conflict, listAllTrips, saveTrip } from './trips'
-import type { PutResult, TripsRepository, UnreadableTrip } from './trips'
+import type { PutResult, TripAudit, TripsRepository, UnreadableTrip } from './trips'
 
 export type AdminTripsDeps = {
   trips: TripsRepository
+  /** The acting admin. */
+  admin: { id: string; email: string }
   /** Includes disabled and soft-deleted users; null once unknown or purged. */
   findUser(id: string): Promise<{ id: string; email: string } | null>
-  /** Must reject for a mutating action whose audit row cannot be written. */
+  /**
+   * Must reject for a mutating action whose audit row cannot be written. Delete and restore are
+   * audited by the repository, in the transaction of the change.
+   */
   audit(action: AdminAuditAction, target: { userId: string; tripId?: string; detail?: string }): Promise<void>
 }
 
@@ -25,6 +30,12 @@ const NO_TRIP: AdminTripFailure = { ok: false, status: 404, code: 'NOT_FOUND', m
 const MISMATCH: AdminTripFailure = { ok: false, status: 400, code: 'CONFIRMATION_MISMATCH' }
 const UNREADABLE: AdminTripFailure = { ok: false, status: 422, code: 'UNREADABLE_TRIP' }
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const tripAudit = ({ admin }: AdminTripsDeps, action: TripAudit['action']): TripAudit => ({
+  adminUserId: admin.id,
+  adminEmail: admin.email,
+  action,
+})
 
 const done = <T>(value: T): AdminTripResult<T> => ({ ok: true, value })
 
@@ -104,8 +115,8 @@ export async function deleteUserTrip(
   // An unreadable trip with no readable name is confirmed by its id.
   const expected = 'readable' in found ? found.readable.trip.name : (found.unreadable.name ?? tripId)
   if (confirmName.trim() !== expected.trim()) return MISMATCH
-  await deps.audit('delete_trip', { userId, tripId })
-  return (await deps.trips.softRemove(userId, tripId)) ? done(null) : NO_TRIP
+  const removed = await deps.trips.softRemove(userId, tripId, tripAudit(deps, 'delete_trip'))
+  return removed ? done(null) : NO_TRIP
 }
 
 export async function restoreUserTrip(
@@ -116,6 +127,6 @@ export async function restoreUserTrip(
   if (!(await findOwner(deps, userId))) return NO_USER
   const deleted = await deps.trips.listDeleted(userId)
   if (!deleted.some((t) => t.tripId === tripId)) return NO_TRIP
-  await deps.audit('restore_trip', { userId, tripId })
-  return (await deps.trips.restore(userId, tripId)) ? done(null) : NO_TRIP
+  const restored = await deps.trips.restore(userId, tripId, tripAudit(deps, 'restore_trip'))
+  return restored ? done(null) : NO_TRIP
 }

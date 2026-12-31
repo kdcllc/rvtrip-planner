@@ -1,6 +1,7 @@
 // HTTP response envelope, cookie helpers and the CSRF guard.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Cookie, HttpResponseInit } from '@azure/functions'
+import { MAX_BODY_BYTES } from '../core/trips'
 import { requireSetting } from './config'
 import { DatabaseUnavailableError } from './db'
 
@@ -40,6 +41,27 @@ export function databaseWaking(): HttpResponseInit {
 export function fromException(err: unknown): HttpResponseInit {
   if (err instanceof DatabaseUnavailableError) return databaseWaking()
   return error(500, 'Internal server error')
+}
+
+// ---- Request body ----
+
+export type ReadBody = { ok: true; body: unknown } | { ok: false; res: HttpResponseInit }
+
+/** Parsed JSON body, limited to MAX_BODY_BYTES on both the declared and the actual size. */
+export async function readBody(req: {
+  headers: RequestLike['headers']
+  text(): Promise<string>
+}): Promise<ReadBody> {
+  const tooLarge = (): ReadBody => ({ ok: false, res: error(413, 'Payload too large', 'PAYLOAD_TOO_LARGE') })
+  const invalid = (): ReadBody => ({ ok: false, res: error(400, 'Invalid request body', 'INVALID_BODY') })
+  if (Number(req.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge()
+  try {
+    const text = await req.text()
+    if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return tooLarge()
+    return { ok: true, body: JSON.parse(text) }
+  } catch {
+    return invalid()
+  }
 }
 
 // ---- Cookies ----
