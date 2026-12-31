@@ -258,6 +258,46 @@ describe('admin trip editor', () => {
     expect(saved).toEqual(['/api/manage/users/u2/trips/t8'])
     expect(screen.getByRole('alert').textContent).toContain('deleted the trip you were editing')
   })
+
+  it('does not leave a deleted trip on a failed save, even before it is reported unsaved', async () => {
+    let down = true
+    let unreported = true
+    vi.mocked(apiPut).mockImplementation(async (path: string) => {
+      if (path.endsWith('/t9')) return { kind: 'validation-failure', status: 409 } as never
+      return down ? ({ kind: 'error', status: 500, error: 'boom' } as never) : ok({ version: 2 })
+    })
+    const actual = await vi.importActual<typeof import('../trip/useTripsPersistence')>(
+      '../trip/useTripsPersistence'
+    )
+    // Holds `hasUnsaved` at its not-yet-updated value, leaving the flush outcome as the only guard.
+    vi.mocked(useTripsPersistence).mockImplementation((args) => {
+      const value = actual.useTripsPersistence(args)
+      return unreported ? { ...value, hasUnsaved: false } : value
+    })
+    await openEditor([], [{ trip: { ...trip, id: 't8', name: 'Other' }, version: 1 }])
+    const planner = vi
+      .mocked(useTripsPersistence)
+      .mock.results.map((r) => r.value as ReturnType<typeof useTripsPersistence>)
+      .findLast((value) => value.tripsState.currentTripId === 't9')!
+    act(() =>
+      planner.setTripsState((prev) => ({
+        ...prev,
+        trips: prev.trips.map((t) => ({ ...t, name: `${t.name}!` })),
+      }))
+    )
+    await tick(SAVE_DEBOUNCE_MS + 100)
+    await click('Load saved version')
+    await tick(0)
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    expect(screen.queryByText(/deleted the trip you were editing/)).toBeNull()
+
+    // Re-render so the planner sees the real value before the retry succeeds.
+    unreported = false
+    act(() => planner.setTripsState((prev) => ({ ...prev })))
+    down = false
+    await tick(RETRY_MAX_MS)
+    expect(screen.getByRole('alert').textContent).toContain('deleted the trip you were editing')
+  })
 })
 
 describe('planner while Admin is open', () => {

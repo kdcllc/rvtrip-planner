@@ -46,8 +46,8 @@ async function changeTrip(userId: string, tripId: string, audit: TripAudit | und
   const res = await query<{ changed: number }>(auditedTripChange(update, after), {
     ...tripParams(userId, tripId),
     adminUserId: { type: sql.UniqueIdentifier, value: audit.adminUserId },
-    adminEmail: { type: sql.NVarChar(sql.MAX), value: audit.adminEmail },
-    action: { type: sql.NVarChar(sql.MAX), value: audit.action },
+    adminEmail: { type: sql.NVarChar(320), value: audit.adminEmail },
+    action: { type: sql.NVarChar(40), value: audit.action },
   })
   return (res.recordset[0]?.changed ?? 0) > 0
 }

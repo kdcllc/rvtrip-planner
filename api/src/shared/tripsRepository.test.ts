@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { run } = vi.hoisted(() => ({ run: vi.fn() }))
+const { run, input } = vi.hoisted(() => ({ run: vi.fn(), input: vi.fn() }))
 
 vi.mock('mssql', () => {
   class ConnectionPool {
     static parseConnectionString = () => ({})
     connect = async () => this
-    request = () => ({ input: () => {}, query: run })
+    request = () => ({ input, query: run })
   }
-  return { default: { ConnectionPool, UniqueIdentifier: 'uid', Int: 'int', MAX: 'max', NVarChar: () => 'nvarchar' } }
+  return { default: { ConnectionPool, UniqueIdentifier: 'uid', Int: 'int', MAX: 'max', NVarChar: (size: number | string) => `nvarchar(${size})` } }
 })
 
 import { removeTrip } from '../core/trips'
@@ -21,6 +21,7 @@ const sent = () => String(run.mock.calls[0][0]).replace(/\s+/g, ' ')
 
 beforeEach(() => {
   run.mockReset()
+  input.mockReset()
   run.mockResolvedValue(result())
 })
 
@@ -109,6 +110,12 @@ describe('admin soft delete', () => {
     )
     run.mockResolvedValue(result([{ changed: 0 }]))
     expect(await call()).toBe(false)
+  })
+
+  it('binds the audit values with the admin_audit column widths', async () => {
+    await repo.softRemove('u', 't', { adminUserId: 'a', adminEmail: 'a@x.y', action: 'delete_trip' })
+    expect(input).toHaveBeenCalledWith('adminEmail', 'nvarchar(320)', 'a@x.y')
+    expect(input).toHaveBeenCalledWith('action', 'nvarchar(40)', 'delete_trip')
   })
 
   it('listDeleted returns only deleted rows with ISO dates', async () => {
