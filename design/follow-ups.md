@@ -41,16 +41,16 @@ base-vs-new renders showed identical markup. The smaller items below are next.
    now cancels only on unmount, skips a result whose stop was removed or re-addressed, runs one
    more pass for stops added meanwhile, and geocodes each id+address once (manual entries without
    coordinates no longer loop). Tests cover the `ready`, `error`, manual and re-addressed cases.
-2. Break the `api/src/shared/admin.ts` <-> `session.ts` cycle: move `isAdminEmail` into `config.ts`
-   or a new `adminEmails.ts`.
-3. `src/services/print/printTripPdf.tsx` imports `src/features/trip/TripPrintLayout.tsx`: move the
-   layout into `src/services/print/`, or move the PDF entry point into the feature.
-4. `src/utils/distance.ts` imports `routesService`: move the route-backed function into
-   `src/services/maps/`, keep the pure maths in utils.
-5. Move pure logic from `src/utils/` (`costCalculation`, `distance`, `date`) into `src/domain/`, and
-   inject the clock instead of calling `Date.now()` directly.
-6. Clear the 18 knip findings (unused exports and types). The `knip.json` scope is fixed and the
-   baseline re-recorded (commit `ba1dad5`).
+2. **Done (2026-12-30):** broke the `api/src/shared/admin.ts` <-> `session.ts` cycle:
+   `isAdminEmail` is now in `api/src/shared/adminEmails.ts`.
+3. **Done (2026-12-30):** the print layout moved to `src/services/print/TripPrintLayout.tsx`, next
+   to `printTripPdf.tsx`, so the service no longer imports from `src/features/`.
+4. **Done (2026-12-30):** the route-backed distance function is in
+   `src/services/maps/tripDistances.ts`; the pure maths is in `src/domain/trip/distance.ts`.
+5. **Done (2026-12-30):** `costCalculation`, `distance` and `date` moved from `src/utils/` to
+   `src/domain/trip/`, and `src/domain` does not call `Date.now()`.
+6. **Done (2026-12-30):** cleared the knip findings (commit `bf4a9b6`); the baseline in
+   `design/baseline/counts.txt` is now empty.
 7. Turn on `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (extend
    `tsconfig.strict.json`), baselining existing errors first. Lowest priority.
 8. Vehicle validation: with several faults in one garage body, the first 400 message can differ from
@@ -66,9 +66,14 @@ base-vs-new renders showed identical markup. The smaller items below are next.
     (`await importIntoAccount`); no user-visible effect found.
 13. `src/features/weather/useStopWeather.test.tsx` does not assert error removal by `clearStop` or
     `reset`, or the refetch after `reset`.
+    **Done (2026-12-30):** now asserted (`useStopWeather.test.tsx:61-102`, commit `8d94d75`).
 14. Pre-existing: editing a stop turns a cost of 0 into an empty field (`stopToFormValues` in
     `src/features/trip/stopFormMapping.ts`, behaviour kept from the old `openEditDrawer`), so saving
     drops the 0.
+    **Done (2026-12-30):** `stopToFormValues` keeps a cost of 0, covered by the
+    `zero costs` test in `src/features/trip/stopFormMapping.test.ts`.
 15. Possible flaky test: `src/__tests__/landing-admin-flow.test.tsx:152` (invite param stripped from
     the URL) failed once in a repeat loop; not reproduced in 15 runs on `feat/tripform-breakup` or
     on `master`.
+    **Done (2026-12-30):** the assertion now waits with `waitFor` for the param to be
+    stripped (commit `8d94d75`).

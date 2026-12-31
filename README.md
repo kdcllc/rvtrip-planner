@@ -7,18 +7,19 @@ Plan RV routes, add stop dates, and see daily weather forecasts for each stop.
 ## Features
 
 - Manual stop list: only an address is required; arrival and departure dates are optional for every stop, including the starting point, and the title is filled from the address when left blank
-- Stop drawer: address, title, starting point and dates come first; a collapsible `Stay` section holds campground source, site type, check-in/out, nightly cost and reservation details (confirmation number, site number and contact phone show only when the status is Reserved); one `Notes` field (up to 2000 characters); `Travel & costs` appears when editing a stop. Older trips and export files with separate fees, amenities and reservation-note fields load with that text merged into Notes
+- Stop drawer: address, title, starting point and dates come first; a collapsible `Stay` section holds campground source, site type, check-in/out, nightly cost and reservation details (confirmation number, site number and contact phone show only when the status is Reserved); one `Notes` field (up to 2000 characters; longer existing notes are kept and the drawer shows how many characters are over the limit); `Travel & costs` appears when editing a stop. Deleting a stop asks for confirmation in the drawer, closing with edits asks "Discard changes?", and focus stays inside the drawer. Older trips and export files with separate fees, amenities and reservation-note fields load with that text merged into Notes
 - **Free Open-Source Mapping:** Uses OpenStreetMap, MapLibre GL JS, and free routing APIs (no API keys required by default)
 - **Resilient Routing:** Automatic fallback between multiple OSRM servers and OpenRouteService
 - Daily weather forecasts per stop (NOAA + historical climate data); stops without dates show "Dates not set" and get no forecast, timeline position or calendar event
 - Fuel cost estimation based on vehicle MPG and gas prices; your account keeps a garage of up to 10 vehicles (name, fuel type, MPG, optional tank size) with one default, each trip picks its vehicle, and each stop's cost uses the weekly U.S. EIA price for its area and arrival week
-- Multi-user accounts: register (shared invite code or a single-use invite code, emailed or sent as a link by an admin), log in, log out, and password reset by email
+- Multi-user accounts: register (single-use invite code, emailed or sent as a link by an admin), log in, log out, and password reset by email
 - Trips are stored per user on the server (Azure SQL) via `/api/trips`
-- Each trip is saved separately; saves retry automatically while the serverless database wakes, with a "Retry now" banner and a prompt to keep your version or load the saved one on a conflict
+- Each trip is saved separately; saves retry automatically while the serverless database wakes, with a "Retry now" banner and a prompt to keep your version or load the saved one on a conflict; signing out with unsaved changes offers "Retry save", "Sign out anyway" or "Cancel"
 - Sync button in the header (next to Sign out): flushes pending edits, then reloads your trips from the server and shows "Synced at HH:MM". The server copy wins; trips whose unsaved local edits were replaced are named in a notice. The app also syncs automatically when the tab regains focus or becomes visible, only if nothing is unsaved and at least 30 seconds have passed since the last sync (no polling)
 - Import a single trip or a full backup as JSON (trips whose ids already exist are skipped); "Download all trips" backup and a per-trip Download button
 - Trips from older browser storage are imported into your account on sign-in
-- Landing page for signed-out visitors with Sign up, Log in and Request an invite; admins review requests under "Access requests" and can send, resend or decline invites, or invite any email address directly with the Email/Name form at the top of the panel (Invite button); after inviting, sending or resending, the panel shows the invite link once to copy; an Email delivery section sends a test email to your own address to check delivery
+- Landing page for signed-out visitors with Sign up, Log in and Request an invite; admins review requests under "Access requests" in the Admin view and can send, resend or decline invites, or invite any email address directly with the Email/Name form at the top of the panel (Invite button); after inviting, sending or resending, the panel shows the invite link once to copy
+- Admin view ("Admin" in the header, for `ADMIN_EMAILS` accounts) with sections Users, Trips, Access requests, Invites, System status and Audit log: disable, enable, delete and restore accounts (your own and other `ADMIN_EMAILS` accounts are protected); browse a user's trips with a read-only preview, edit, delete and restore them; list and revoke invite codes; check system status and send a test email to your own address. Deletes ask you to type the account email or trip name. Deleted accounts and trips can be restored until they are permanently purged, which happens to items deleted 30 or more days ago when an admin opens Users; admin reads and changes of another user's data are recorded in the Audit log. Disabled and deleted accounts cannot log in, reset their password or use existing sessions
 - Address autocomplete and validation via Photon/Nominatim
 - Print/PDF export of trip itinerary
 - Version label `v<version> (<commit>)` on the landing page footer and in the signed-in app; open tabs check for a newer deploy on load, every 5 minutes and when the tab regains focus, and show a "New version available" banner with a Reload button (no forced reload)
@@ -136,7 +137,7 @@ The SPA and the managed Azure Functions API in `api/` are deployed to Azure Stat
 - **Azure Static Web App:** Unique name (e.g., `stapp-abc123def456`) in `AZURE_LOCATION` (East US 2 for the live deployment)
 - **Azure SQL server and database** (free offer, serverless, auto-pause) in `AZURE_SQL_LOCATION`, default `centralus`
 - **Azure Communication Services** with an Azure-managed email domain (password-reset, invite and access-request mail), plus an optional custom sender domain (`rvtrip@moedim.dev`) enabled by `USE_CUSTOM_EMAIL_DOMAIN` after DNS verification; see [DEPLOYMENT.md](DEPLOYMENT.md#custom-email-domain)
-- **App settings** on the Static Web App (applied by Bicep): `SQL_CONNECTION_STRING`, `SESSION_SECRET`, `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS`, `APP_BASE_URL`, `INVITE_CODE`, `ADMIN_EMAILS`, plus the optional `EIA_API_KEY` (set only when provided; see [DEPLOYMENT.md](DEPLOYMENT.md))
+- **App settings** on the Static Web App (applied by Bicep): `SQL_CONNECTION_STRING`, `SESSION_SECRET`, `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS`, `APP_BASE_URL`, `ADMIN_EMAILS`, plus the optional `EIA_API_KEY` (set only when provided; see [DEPLOYMENT.md](DEPLOYMENT.md))
 - **Default URL:** `https://{name}.azurestaticapps.net`
 - **Custom Domain:** Supports HTTPS with managed certificates (see [DEPLOYMENT.md](DEPLOYMENT.md))
 
@@ -162,7 +163,7 @@ The repository variables and secrets these workflows need are listed in [DEPLOYM
 
 - **Frontend:** React 19 + TypeScript + Vite
 - **Hosting:** Azure Static Web Apps (SPA) with built-in managed Azure Functions (`api/`)
-- **Backend:** Azure Functions (Node 22) with cookie-session, invite-code-gated registration (the shared `INVITE_CODE` or a single-use invite code, emailed or sent as a link by an admin), and Azure Communication Services email (password reset, invites, access-request notifications)
+- **Backend:** Azure Functions (Node 22) with cookie-session, invite-code-gated registration (a single-use invite code, emailed or sent as a link by an admin), and Azure Communication Services email (password reset, invites, access-request notifications)
 - **Database:** Azure SQL Database (serverless, free offer); schema in `db/migrations/`
 - **Mapping:** MapLibre GL JS + OpenStreetMap tiles (free)
 - **Routing:** OSRM + OpenRouteService (free, with optional API key)

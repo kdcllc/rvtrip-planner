@@ -61,7 +61,6 @@ Create `api/local.settings.json` (git-ignored):
     "SQL_CONNECTION_STRING": "Server=localhost,1433;Database=tripplanner;User Id=sa;Password=Local-Dev-Only-1;TrustServerCertificate=True",
     "SESSION_SECRET": "replace-with-a-long-random-string",
     "APP_BASE_URL": "http://localhost:4280",
-    "INVITE_CODE": "local-invite",
     "ADMIN_EMAILS": "admin@example.com",
     "EIA_API_KEY": ""
   }
@@ -75,8 +74,7 @@ Generate a session secret with `node -e "console.log(require('crypto').randomByt
 | `SQL_CONNECTION_STRING` | yes | Database connection |
 | `SESSION_SECRET` | yes | Server secret; use a long random string |
 | `APP_BASE_URL` | yes | Origin the API accepts changes from; also used in emailed links. Must match the URL you browse, `http://localhost:4280` |
-| `INVITE_CODE` | yes | Shared code typed when registering an extra account |
-| `ADMIN_EMAILS` | no | Comma-separated emails of accounts that see "Access requests". Include `admin@example.com` to make the seeded account an admin |
+| `ADMIN_EMAILS` | no | Comma-separated emails of accounts that see the Admin view (users, trips, access requests, invites, system status, audit log). Include `admin@example.com` to make the seeded account an admin |
 | `EIA_API_KEY` | no | Free key from eia.gov/opendata for weekly fuel-price history. Leave it empty or omit it and fuel costs use today's national average as before |
 | `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS` | no | Azure Communication Services email. Without them no email is sent: password-reset mail does not arrive, and for invites the admin panel reports "Email not sent" and shows the link to copy |
 
@@ -93,7 +91,9 @@ npm run dev:swa
 
 ### 5. Sign in
 
-Open <http://localhost:4280>, choose Sign in and use `admin@example.com` / `local-dev-password`. To create another account, choose Sign up and enter the `INVITE_CODE` from step 3.
+Open <http://localhost:4280>, choose Sign in and use `admin@example.com` / `local-dev-password`. To create another account, stay signed in as the admin, open Admin → Access requests, enter the new email address and choose Invite, then copy the invite link and open it in a private window (or after signing out). The link opens Sign up with the single-use invite code filled in. Admin → Invites lists the codes and can revoke unused ones.
+
+The shared invite code setting has been removed. If your existing `api/local.settings.json` still has it, the API ignores it and you can delete the line.
 
 ## Day-to-day
 
