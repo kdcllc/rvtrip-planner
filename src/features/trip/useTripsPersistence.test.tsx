@@ -97,6 +97,113 @@ describe('delete during first save', () => {
   })
 })
 
+describe('delete after an ambiguous first save', () => {
+  it('sends the DELETE when the response was lost after the delete', async () => {
+    const save = deferred<Awaited<ReturnType<typeof storage.saveTrip>>>()
+    saveTrip.mockReturnValueOnce(save.promise)
+    const view = setup()
+    view.add(trip('new'))
+    await advance(SAVE_DEBOUNCE_MS)
+    view.remove('new')
+    await act(async () => save.resolve(failure))
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(deleteTrip.mock.calls).toEqual([['new']])
+    expect(view.hook().hasUnsaved).toBe(false)
+  })
+
+  it('sends the DELETE when the response was lost before the delete', async () => {
+    saveTrip.mockResolvedValue(failure)
+    const view = setup()
+    view.add(trip('new'))
+    await advance(SAVE_DEBOUNCE_MS)
+    view.remove('new')
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(deleteTrip.mock.calls).toEqual([['new']])
+  })
+
+  it('sends the DELETE when the first save conflicted with an existing row', async () => {
+    saveTrip.mockResolvedValue({ kind: 'conflict', current: { trip: trip('new'), version: 1 } })
+    const view = setup()
+    view.add(trip('new'))
+    await advance(SAVE_DEBOUNCE_MS)
+    view.remove('new')
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(deleteTrip.mock.calls).toEqual([['new']])
+  })
+
+  it('sends no DELETE when the server rejected the first save', async () => {
+    saveTrip.mockResolvedValue({ kind: 'error', message: 'too big', retryable: false })
+    const view = setup()
+    view.add(trip('new'))
+    await advance(SAVE_DEBOUNCE_MS)
+    view.remove('new')
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(deleteTrip).not.toHaveBeenCalled()
+  })
+})
+
+describe('open trip removed remotely', () => {
+  const setupWith = (adminEdit: boolean) => {
+    const tripsApi: storage.TripsApi = {
+      adminEdit,
+      loadTrips: vi.fn().mockResolvedValue({
+        kind: 'loaded',
+        trips: [{ trip: trip('t2'), version: 1 }],
+        currentTripId: 't2',
+      }),
+      saveTrip: vi.fn().mockResolvedValue({ kind: 'conflict', current: null }),
+      deleteTrip: vi.fn(),
+      saveTripSelection: vi.fn().mockResolvedValue({ kind: 'saved' }),
+      importTrips: vi.fn(),
+    }
+    const initialState: TripsState = { trips: [trip('t1'), trip('t2')], currentTripId: 't1' }
+    return renderHook(() =>
+      useTripsPersistence({
+        initialState,
+        initialVersions: { t1: 1, t2: 1 },
+        savedSelection: 't1',
+        onSignOut: vi.fn(),
+        onSessionExpired: vi.fn(),
+        tripsApi,
+      }),
+    )
+  }
+
+  it('leaves no trip open in admin mode and reports it until the focus changes', async () => {
+    const view = setupWith(true)
+    await act(() => view.result.current.syncTrips('auto'))
+    await advance(SAVE_DEBOUNCE_MS)
+    await act(() => view.result.current.syncTrips('auto'))
+    expect(view.result.current.tripsState.currentTripId).toBeNull()
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(true)
+    act(() => view.result.current.setTripsState((prev) => ({ ...prev, currentTripId: 't2' })))
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(false)
+    act(() => view.result.current.setTripsState((prev) => ({ ...prev, currentTripId: null })))
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(false)
+  })
+
+  it('does the same on "Load saved version" for a deleted trip', async () => {
+    const view = setupWith(true)
+    act(() =>
+      view.result.current.setTripsState((prev) => ({
+        ...prev,
+        trips: [trip('t1', 'mine'), prev.trips[1]],
+      })),
+    )
+    await advance(SAVE_DEBOUNCE_MS)
+    act(() => view.result.current.handleLoadSaved('t1'))
+    expect(view.result.current.tripsState.currentTripId).toBeNull()
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(true)
+  })
+
+  it('moves to another trip for the account owner', async () => {
+    const view = setupWith(false)
+    await act(() => view.result.current.syncTrips('auto'))
+    expect(view.result.current.tripsState.currentTripId).toBe('t2')
+    expect(view.result.current.focusedTripDeletedRemotely).toBe(false)
+  })
+})
+
 describe('syncTrips', () => {
   const loaded = (version: number, name: string) => ({
     kind: 'loaded' as const,

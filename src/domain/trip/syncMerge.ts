@@ -7,6 +7,8 @@ export type SyncMergeInput = {
   versions: Readonly<Record<string, number>>
   pendingDeletes: ReadonlySet<string>
   server: { trips: VersionedTrip[]; currentTripId: string | null }
+  /** Never move to another trip: if the open one is gone, no trip is current (admin edit mode). */
+  keepFocus?: boolean
 }
 
 export type SyncMergeResult = {
@@ -63,6 +65,7 @@ export function mergeServerTrips(input: SyncMergeInput): SyncMergeResult {
     id !== null && resultTrips.some((t) => t.id === id)
   let currentTripId: string | null = null
   if (has(local.currentTripId)) currentTripId = local.currentTripId
+  else if (input.keepFocus) currentTripId = null
   else if (has(server.currentTripId)) currentTripId = server.currentTripId
   else if (resultTrips.length > 0) currentTripId = resultTrips[0].id
 

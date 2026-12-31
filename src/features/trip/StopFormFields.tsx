@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { STOP_NOTE_MAX_LENGTH } from '../../domain/trip/stopFields'
 import type { TripStopSourceName } from '../../domain/trip/types'
 import type { MapBounds } from '../../services/campsiteSearch'
 import { StopAddressField } from './StopAddressField'
@@ -113,6 +114,8 @@ export const StopFormFields = ({
   const [stayOpen, setStayOpen] = useState(() => isEditing && hasStayData(values))
   const [notesOpen, setNotesOpen] = useState(() => isEditing && hasText(values.note))
   const [costsOpen, setCostsOpen] = useState(() => isEditing && hasActualCosts(values))
+
+  const noteExcess = (values.note || '').length - STOP_NOTE_MAX_LENGTH
 
   // Move focus to the field a failed save concerns, opening its section first.
   useEffect(() => {
@@ -252,6 +255,12 @@ export const StopFormFields = ({
         values={values}
         onFieldChange={onFieldChange}
       />
+      {/* The message inside Notes is hidden while collapsed, so repeat why Save is disabled. */}
+      {!notesOpen && noteExcess > 0 && (
+        <p className="field-error">
+          Note is over the limit by {noteExcess} characters. Open Notes to shorten it.
+        </p>
+      )}
 
       {isEditing && (
         <StopCostsSection

@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -47,10 +48,20 @@ const contractDir = fileURLToPath(new URL('./api/src/contract', import.meta.url)
 
 // Dev only: under `npm run dev:swa`, SWA routes /api/* to Functions, so Vite must
 // not serve the contract modules at their root-relative /api/src/contract/ URL.
-function contractDevUrlPlugin(): Plugin {
+export function contractDevUrlPlugin(): Plugin {
   const prefix = '/@contract/'
   const dir = `${contractDir.replaceAll('\\', '/')}/`
   const toFile = (id: string) => id.startsWith(prefix) ? dir + id.slice(prefix.length) : id
+  // Only these ids can end up in the contract; others skip the extra resolve.
+  const mayBeContract = (source: string, importer?: string) => {
+    if (/^@contract(\/|$)/.test(source) || source.startsWith('/api/src/contract/')) return true
+    const id = source.replaceAll('\\', '/')
+    if (id.startsWith('.')) {
+      if (!importer) return false
+      return `${resolve(dirname(toFile(importer)), id).replaceAll('\\', '/')}/`.startsWith(dir)
+    }
+    return `${id}/`.startsWith(dir)
+  }
   return {
     name: 'contract-dev-url',
     enforce: 'pre',
@@ -59,6 +70,7 @@ function contractDevUrlPlugin(): Plugin {
       // The dependency scanner reads ids from disk, so it keeps the real paths.
       if ((options as { scan?: boolean }).scan) return null
       if (source.startsWith(prefix)) return source
+      if (!mayBeContract(source, importer)) return null
       const resolved = await this.resolve(source, importer && toFile(importer), {
         ...options,
         skipSelf: true,

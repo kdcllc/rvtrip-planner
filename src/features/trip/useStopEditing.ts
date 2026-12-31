@@ -9,6 +9,66 @@ import { calculateTripDistances } from '../../services/maps/tripDistances'
 
 const geocodeKey = (stop: TripStop) => `${stop.id}\u0000${stop.address}`
 
+const pointKey = (stop: TripStop) =>
+  stop.location ? `${stop.location.lat},${stop.location.lng}` : 'none'
+
+/** A first geocode of an unchanged address is not a move. */
+const hasMoved = (before: TripStop, after: TripStop) =>
+  before.location ? pointKey(before) !== pointKey(after) : before.address !== after.address
+
+/** For each stop, the point of the nearest located stop before it. */
+const previousPoints = (stops: TripStop[]) => {
+  let previous = 'none'
+  return new Map(
+    stops.map((s) => {
+      const entry = [s.id, previous] as const
+      if (s.location) previous = pointKey(s)
+      return entry
+    }),
+  )
+}
+
+/** Blanks the distance of every stop whose previous located stop changed. */
+const clearChangedLegs = (before: TripStop[], after: TripStop[]) => {
+  const old = previousPoints(before)
+  const current = previousPoints(after)
+  return after.map((s) =>
+    s.distanceFromPreviousMeters != null && old.has(s.id) && old.get(s.id) !== current.get(s.id)
+      ? { ...s, distanceFromPreviousMeters: undefined }
+      : s,
+  )
+}
+
+/** Applies an edit; a moved stop loses the distances of the legs on both sides of it. */
+const applyStopUpdate = (stops: TripStop[], stopId: string, updates: Partial<TripStop>) => {
+  const index = stops.findIndex((s) => s.id === stopId)
+  if (index === -1) return stops
+  const next = [...stops]
+  next[index] = { ...stops[index], ...updates }
+  // A newly added stop getting its first location splits the following leg.
+  const joinsRoute =
+    !stops[index].location &&
+    !!next[index].location &&
+    next[index].distanceFromPreviousMeters == null
+  if (!hasMoved(stops[index], next[index])) {
+    return joinsRoute ? clearChangedLegs(stops, next) : next
+  }
+  next[index] = { ...next[index], distanceFromPreviousMeters: undefined }
+  const following = next.findIndex((s, i) => i > index && s.location)
+  if (following !== -1) {
+    next[following] = { ...next[following], distanceFromPreviousMeters: undefined }
+  }
+  return next
+}
+
+/** Both ends of the leg ending at each located stop. */
+const legKeys = (stops: TripStop[]) => {
+  const located = stops.filter((s) => s.location)
+  return new Map(
+    located.slice(1).map((s, i) => [s.id, `${pointKey(located[i])}>${pointKey(s)}`]),
+  )
+}
+
 type StopEditingOptions = {
   currentTrip: Trip | null | undefined
   currentStops: TripStop[]
@@ -34,6 +94,7 @@ export function useStopEditing({
   const [geocodePass, setGeocodePass] = useState(0)
   const distanceCalculationInFlight = useRef(false)
   const previousLocationsRef = useRef<string>('')
+  const [distancePass, setDistancePass] = useState(0)
   const [routesEnabled] = useRoutesEnabled()
 
   useEffect(() => {
@@ -77,7 +138,7 @@ export function useStopEditing({
 
         updatedTrips[tripIndex] = {
           ...trip,
-          stops: newStops,
+          stops: clearChangedLegs(trip.stops, newStops),
           updatedAt: new Date().toISOString(),
         }
 
@@ -98,7 +159,10 @@ export function useStopEditing({
       const updatedTrips = [...prev.trips]
       updatedTrips[tripIndex] = {
         ...updatedTrips[tripIndex],
-        stops: updatedTrips[tripIndex].stops.filter((s) => s.id !== stopId),
+        stops: clearChangedLegs(
+          updatedTrips[tripIndex].stops,
+          updatedTrips[tripIndex].stops.filter((s) => s.id !== stopId),
+        ),
         updatedAt: new Date().toISOString(),
       }
 
@@ -120,9 +184,7 @@ export function useStopEditing({
         const updatedTrips = [...prev.trips]
         updatedTrips[tripIndex] = {
           ...updatedTrips[tripIndex],
-          stops: updatedTrips[tripIndex].stops.map((stop) =>
-            stop.id === stopId ? { ...stop, ...updates } : stop
-          ),
+          stops: applyStopUpdate(updatedTrips[tripIndex].stops, stopId, updates),
           updatedAt: new Date().toISOString(),
         }
 
@@ -175,7 +237,7 @@ export function useStopEditing({
         const updatedTrips = [...prev.trips]
         updatedTrips[tripIndex] = {
           ...trip,
-          stops,
+          stops: clearChangedLegs(trip.stops, stops),
           updatedAt: new Date().toISOString(),
         }
 
@@ -297,19 +359,17 @@ export function useStopEditing({
     }
 
     // Check if locations have actually changed
-    const currentLocationsHash = currentStops
-      .map((stop) =>
-        stop.location ? `${stop.location.lat},${stop.location.lng}` : 'none'
-      )
-      .join('|')
+    const currentLocationsHash = currentStops.map(pointKey).join('|')
     
     if (currentLocationsHash === previousLocationsRef.current) {
       return
     }
 
-    const stopsNeedingDistance = currentStops.some(
-      (stop) => stop.location && !stop.distanceFromPreviousMeters
-    )
+    // The first located stop has no leg, so it never needs a distance.
+    const stopsNeedingDistance = currentStops
+      .filter((stop) => stop.location)
+      .slice(1)
+      .some((stop) => stop.distanceFromPreviousMeters == null)
 
     if (!stopsNeedingDistance) {
       previousLocationsRef.current = currentLocationsHash
@@ -330,10 +390,31 @@ export function useStopEditing({
           )
           if (tripIndex === -1) return prev
 
+          // Stops may have changed while measuring: take only distances whose leg is unchanged.
+          const measuredLegs = legKeys(currentStops)
+          const currentLegs = legKeys(prev.trips[tripIndex].stops)
+          const measured = new Map(updatedStops.map((s) => [s.id, s.distanceFromPreviousMeters]))
+          let changed = false
+          const stops = prev.trips[tripIndex].stops.map((stop) => {
+            const distance = measured.get(stop.id)
+            const leg = currentLegs.get(stop.id)
+            if (
+              distance == null ||
+              distance === stop.distanceFromPreviousMeters ||
+              !leg ||
+              leg !== measuredLegs.get(stop.id)
+            ) {
+              return stop
+            }
+            changed = true
+            return { ...stop, distanceFromPreviousMeters: distance }
+          })
+          if (!changed) return prev
+
           const updatedTrips = [...prev.trips]
           updatedTrips[tripIndex] = {
             ...updatedTrips[tripIndex],
-            stops: updatedStops,
+            stops,
             updatedAt: new Date().toISOString(),
           }
 
@@ -346,11 +427,16 @@ export function useStopEditing({
         console.error('Error calculating distances:', error)
       } finally {
         distanceCalculationInFlight.current = false
+        // Re-runs while measuring returned early; measure again if a stop moved meanwhile.
+        const latestHash = latestStopsRef.current.map(pointKey).join('|')
+        if (mountedRef.current && latestHash !== previousLocationsRef.current) {
+          setDistancePass((n) => n + 1)
+        }
       }
     }
 
     void calculateDistancesAsync()
-  }, [backfill, currentTrip, currentStops, routesEnabled, setTripsState])
+  }, [backfill, currentTrip, currentStops, routesEnabled, setTripsState, distancePass])
 
   return { addStop, removeStop, updateStop, reorderStops }
 }

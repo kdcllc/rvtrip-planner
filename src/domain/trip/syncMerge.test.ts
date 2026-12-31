@@ -22,6 +22,20 @@ const base = (over: Partial<SyncMergeInput> = {}): SyncMergeInput => ({
 })
 
 describe('mergeServerTrips', () => {
+  it('keeps no trip current rather than switching when keepFocus is set', () => {
+    const a = trip('a')
+    const input = base({
+      local: { trips: [a], currentTripId: 'a' },
+      savedTrips: new Map([['a', a]]),
+      versions: { a: 1 },
+      server: { trips: [vt(trip('b'), 1)], currentTripId: 'b' },
+      keepFocus: true,
+    })
+    expect(mergeServerTrips(input).state.currentTripId).toBeNull()
+    const again = { ...input, local: { trips: [trip('b')], currentTripId: null } }
+    expect(mergeServerTrips(again).state.currentTripId).toBeNull()
+  })
+
   it('replaces a clean local trip with the server copy and records its version', () => {
     const local = trip('a', 'Old')
     const serverA = trip('a', 'New')

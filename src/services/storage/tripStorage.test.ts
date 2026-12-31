@@ -180,6 +180,13 @@ describe('deleteTrip and saveTripSelection', () => {
   })
 })
 
+describe('deleteTrip of a trip that is already gone', () => {
+  it('counts a 404 as deleted', async () => {
+    del.mockResolvedValue({ kind: 'error', status: 404, error: 'Trip not found' })
+    expect(await deleteTrip('a')).toEqual({ kind: 'saved' })
+  })
+})
+
 describe('importTrips', () => {
   it('POSTs a single chunk for <= 200 trips', async () => {
     post.mockResolvedValue(ok({ imported: ['a'], skipped: ['b'] }))

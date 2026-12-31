@@ -115,6 +115,12 @@ export function useTripsPersistence({
   const retryAttemptRef = useRef(0)
   const inFlightRef = useRef<Promise<FlushOutcome> | null>(null)
   const flushRef = useRef<() => Promise<FlushOutcome>>(async () => 'saved')
+  // Trips whose first save may have reached the server (outcome unknown): deleting one needs a DELETE.
+  const maybeCreatedRef = useRef<Set<string>>(new Set())
+  // Admin mode: a sync (or "Load saved version") removed the trip the editor had open.
+  const [focusRemoved, setFocusRemoved] = useState(false)
+  // Focus moved to another trip: the removal has been dealt with.
+  if (focusRemoved && tripsState.currentTripId !== null) setFocusRemoved(false)
   // Trips whose first save is in flight, and those of them deleted before it resolved.
   const creatingRef = useRef<Set<string>>(new Set())
   const deletedWhileCreatingRef = useRef<Set<string>>(new Set())
@@ -176,6 +182,7 @@ export function useTripsPersistence({
       const result = await api.deleteTrip(id)
       if (result.kind === 'saved') {
         pendingDeletesRef.current.delete(id)
+        maybeCreatedRef.current.delete(id)
         delete versionsRef.current[id]
         savedTripsRef.current.delete(id)
       } else if (result.kind === 'session-expired') {
@@ -204,13 +211,18 @@ export function useTripsPersistence({
           creatingRef.current.delete(trip.id)
         })
         const deleted = deletedWhileCreatingRef.current.delete(trip.id)
-        if (deleted && (result.kind === 'saved' || (result.kind === 'conflict' && result.current))) {
+        const unknownOutcome =
+          result.kind === 'database-waking' || (result.kind === 'error' && result.retryable)
+        const exists = result.kind === 'conflict' && result.current !== null
+        if (baseVersion === null && (unknownOutcome || exists)) maybeCreatedRef.current.add(trip.id)
+        if (deleted && (result.kind === 'saved' || maybeCreatedRef.current.has(trip.id))) {
           pendingDeletesRef.current.add(trip.id)
           if (!(await sendDelete(trip.id))) return expired()
           if (retry) break
         } else if (result.kind === 'saved') {
           versionsRef.current[trip.id] = result.version
           savedTripsRef.current.set(trip.id, trip)
+          maybeCreatedRef.current.delete(trip.id)
         } else if (result.kind === 'session-expired') {
           return expired()
         } else if (deleted) {
@@ -397,15 +409,18 @@ export function useTripsPersistence({
       } else {
         delete versionsRef.current[tripId]
         savedTripsRef.current.delete(tripId)
+        maybeCreatedRef.current.delete(tripId)
+        if (api.adminEdit && latestStateRef.current.currentTripId === tripId) setFocusRemoved(true)
         setTripsState((prev) => {
           const trips = prev.trips.filter((trip) => trip.id !== tripId)
-          const currentTripId =
-            prev.currentTripId === tripId ? (trips[0]?.id ?? null) : prev.currentTripId
+          // An admin is never moved on to another of the owner's trips.
+          const fallback = api.adminEdit ? null : (trips[0]?.id ?? null)
+          const currentTripId = prev.currentTripId === tripId ? fallback : prev.currentTripId
           return { trips, currentTripId }
         })
       }
     },
-    [clearConflict],
+    [api, clearConflict],
   )
 
   const syncRunningRef = useRef(false)
@@ -483,7 +498,11 @@ export function useTripsPersistence({
             ),
             currentTripId: result.currentTripId,
           },
+          keepFocus: api.adminEdit,
         })
+        if (api.adminEdit && snapshot.currentTripId !== null && merged.state.currentTripId === null) {
+          setFocusRemoved(true)
+        }
         versionsRef.current = merged.versions
         savedTripsRef.current = merged.savedTrips
         savedSelectionRef.current =
@@ -556,11 +575,11 @@ export function useTripsPersistence({
   const recordTripDelete = useCallback(
     (tripId: string) => {
       // Only trips the server knows about need a DELETE; the flush retries it until it succeeds.
-      if (tripId in versionsRef.current) {
-        pendingDeletesRef.current.add(tripId)
-      } else if (creatingRef.current.has(tripId)) {
+      if (creatingRef.current.has(tripId)) {
         // The DELETE is sent once the first save resolves.
         deletedWhileCreatingRef.current.add(tripId)
+      } else if (tripId in versionsRef.current || maybeCreatedRef.current.has(tripId)) {
+        pendingDeletesRef.current.add(tripId)
       }
       if (tripId in conflictsRef.current) clearConflict(tripId)
     },
@@ -611,5 +630,6 @@ export function useTripsPersistence({
     recordTripDelete,
     importIntoAccount,
     notifySessionExpired,
+    focusedTripDeletedRemotely: focusRemoved,
   }
 }

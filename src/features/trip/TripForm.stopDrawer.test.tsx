@@ -238,6 +238,7 @@ describe('TripForm stop drawer: unsaved changes', () => {
   const closers = {
     X: (user: ReturnType<typeof setup>) => user.click(button('Close drawer')),
     Escape: (user: ReturnType<typeof setup>) => user.keyboard('{Escape}'),
+    Cancel: (user: ReturnType<typeof setup>) => user.click(button('Cancel')),
     backdrop: (user: ReturnType<typeof setup>) =>
       user.click(document.querySelector('.stop-drawer-backdrop') as HTMLElement),
   }
@@ -314,13 +315,29 @@ describe('TripForm stop drawer: note limit and focus', () => {
     expect(save).toHaveAttribute('aria-disabled', 'true')
     expect(save).toHaveAttribute('aria-describedby', 'stop-notes-limit')
     await user.click(save)
-    await user.type(screen.getByLabelText('Stop title'), '{Enter}')
     expect(onUpdateStop).not.toHaveBeenCalled()
     expect(drawer()).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'short' } })
     expect(save).toBeEnabled()
     expect(save).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('keeps the reason Save is disabled visible when Notes is collapsed', async () => {
+    const user = setup()
+    renderForm([{ ...SAVED_STOP, note: 'x'.repeat(2001) }])
+    await openEdit(user)
+    const reason = 'Note is over the limit by 1 characters. Open Notes to shorten it.'
+    expect(screen.queryByText(reason)).not.toBeInTheDocument()
+
+    await user.click(screen.getByText('Notes', { selector: 'summary span' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByLabelText('Note')).not.toBeVisible()
+    expect(screen.getByText(reason)).toBeVisible()
+    expect(button('Save Changes')).toBeDisabled()
   })
 
   it('wraps Tab inside the drawer and returns focus to the opener on close', async () => {

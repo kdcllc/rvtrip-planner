@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TripsState } from '../../domain/trip/types'
 import * as storage from '../../services/storage/tripStorage'
 import { PlannerHeader } from './PlannerHeader'
+import { RETRY_MAX_MS } from './plannerTiming'
 import { useTripsPersistence } from './useTripsPersistence'
 
 vi.mock('../../services/storage/tripStorage', () => ({
@@ -12,7 +13,9 @@ vi.mock('../../services/storage/tripStorage', () => ({
   saveTripSelection: vi.fn(),
   importTrips: vi.fn(),
 }))
-vi.mock('./TripSelector', () => ({ TripSelector: () => null }))
+vi.mock('./TripSelector', () => ({
+  TripSelector: () => <button type="button">Delete trip</button>,
+}))
 vi.mock('../../components/common/ThemeToggle', () => ({ ThemeToggle: () => null }))
 
 const saveTrip = vi.mocked(storage.saveTrip)
@@ -24,11 +27,17 @@ const initialState = {
 
 const onSignOut = vi.fn()
 
-function Harness({ adminEdit }: { adminEdit?: { owner: { email: string } } }) {
+function Harness({
+  adminEdit,
+  savedSelection = 't1',
+}: {
+  adminEdit?: { owner: { email: string } }
+  savedSelection?: string | null
+}) {
   const persistence = useTripsPersistence({
     initialState,
     initialVersions: { t1: 1 },
-    savedSelection: 't1',
+    savedSelection,
     onSignOut,
     onSessionExpired: vi.fn(),
   })
@@ -94,6 +103,35 @@ describe('PlannerHeader sign-out prompt', () => {
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
 
+  it('drops the warning once a background retry saves', async () => {
+    vi.useFakeTimers()
+    try {
+      await openPrompt()
+      saveTrip.mockResolvedValue({ kind: 'saved', version: 2 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(RETRY_MAX_MS)
+      })
+      expect(screen.queryByText(/haven't been saved/)).toBeNull()
+      expect(screen.getByText('All changes are saved.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Sign out anyway' })).toBeNull()
+      await click('Sign out now')
+      expect(onSignOut).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('signs out when only the trip selection is still waiting to save', async () => {
+    saveTrip.mockResolvedValue({ kind: 'saved', version: 2 })
+    vi.mocked(storage.saveTripSelection).mockResolvedValue({ kind: 'database-waking' })
+    render(<Harness savedSelection={null} />)
+    await click('edit')
+    await click('Sign out')
+    expect(onSignOut).not.toHaveBeenCalled()
+    await click('Sign out now')
+    expect(onSignOut).toHaveBeenCalledTimes(1)
+  })
+
   it('signs out anyway on request', async () => {
     await openPrompt()
     await click('Sign out anyway')
@@ -116,7 +154,7 @@ describe('PlannerHeader sign-out prompt', () => {
 
 describe('PlannerHeader admin edit mode', () => {
   const adminEdit = { owner: { email: 'owner@x.test' } }
-  const exportsStub = ['Admin', 'Sign out', 'Sync', '📂 Load trip']
+  const exportsStub = ['Admin', 'Sign out', 'Sync', '📂 Load trip', 'Delete trip']
 
   it('shows the banner and hides account-level controls', () => {
     render(<Harness adminEdit={adminEdit} />)

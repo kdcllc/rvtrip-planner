@@ -138,6 +138,19 @@ describe('tripFile', () => {
     expect(payload.trip.stops[0].note).toBe(note)
   })
 
+  it('imports a legacy reservationNote over 200 characters without cutting it', () => {
+    const reservationNote = 'c'.repeat(500)
+    const { payload } = parseTripFilePayload({
+      version: 1,
+      trip: {
+        id: 't',
+        name: 'n',
+        stops: [{ id: 'u', label: 'U', address: 'X', startDate: '', endDate: '', reservationNote }],
+      },
+    })
+    expect(payload.trip.stops[0].note).toBe(`Reservation: ${reservationNote}`)
+  })
+
   it('builds a stable file name', () => {
     expect(createTripFileName(trip)).toBe('trip-summer-loop-trip-1.json')
     expect(createTripFileName({ ...trip, name: '!!!' })).toBe('trip-untitled-trip-1.json')

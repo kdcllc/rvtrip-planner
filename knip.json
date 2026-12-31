@@ -2,5 +2,5 @@
   "entry": ["src/main.tsx"],
   "project": ["src/**/*.{ts,tsx}"],
   "ignore": ["api/**"],
-  "ignoreDependencies": ["zod", "dependency-cruiser", "azure-functions-core-tools"]
+  "ignoreDependencies": ["zod", "dependency-cruiser", "azure-functions-core-tools", "lefthook"]
 }

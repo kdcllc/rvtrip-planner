@@ -315,7 +315,7 @@ function sanitizeStop(
   const actualFoodCost = typeof stopData.actualFoodCost === 'number' ? stopData.actualFoodCost : undefined
   const actualMiscCost = typeof stopData.actualMiscCost === 'number' ? stopData.actualMiscCost : undefined
   const reservationNote = typeof stopData.reservationNote === 'string'
-    ? stopData.reservationNote.trim().slice(0, 200)
+    ? stopData.reservationNote.trim()
     : undefined
 
   return {

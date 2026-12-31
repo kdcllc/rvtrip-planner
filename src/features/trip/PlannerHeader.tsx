@@ -32,6 +32,7 @@ export function PlannerHeader({
 }: PlannerHeaderProps) {
   const {
     tripsState,
+    hasUnsaved,
     saveBanner,
     conflicts,
     isSyncing,
@@ -78,29 +79,15 @@ export function PlannerHeader({
   return (
     <div className="hero-intro">
       {adminEdit ? (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--space-3)',
-            padding: 'var(--space-3)',
-            marginBottom: 'var(--space-3)',
-            background: 'var(--color-accent-soft)',
-            border: '1px solid var(--color-accent)',
-            borderRadius: 'var(--radius-md)',
-          }}
-        >
-          <div role="status" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+        <div className="admin-edit-banner">
+          <div role="status" className="admin-edit-banner-text">
             <strong>Editing {adminEdit.owner.email}'s trip — changes save to their account</strong>
             <div>Costs shown are {adminEdit.owner.email}'s saved estimates; their vehicle is locked.</div>
           </div>
           {/* Takes the sign-out button's ref: same flush-then-leave flow and focus return. */}
           <button
-            className="ghost"
+            className="ghost admin-edit-banner-done"
             type="button"
-            style={{ minHeight: 44 }}
             ref={signOutRef}
             onClick={() => void handleSignOutClick()}
           >
@@ -220,21 +207,27 @@ export function PlannerHeader({
               if (event.key === 'Escape') dismissSignOutPrompt()
             }}
           >
-            <span className="import-error" role="alert">
-              Some changes haven't been saved.
-              {signOutPrompt.retryFailed ? <span> Retry failed, they are still unsaved.</span> : null}
-            </span>
+            {hasUnsaved ? (
+              <span className="import-error" role="alert">
+                Some changes haven't been saved.
+                {signOutPrompt.retryFailed ? <span> Retry failed, they are still unsaved.</span> : null}
+              </span>
+            ) : (
+              <span className="import-status" role="status">All changes are saved.</span>
+            )}
             <button
               className="ghost"
               type="button"
               ref={retrySaveRef}
-              onClick={() => void retrySignOut()}
+              onClick={() => void (hasUnsaved ? retrySignOut() : signOutAnyway())}
             >
-              Retry save
+              {hasUnsaved ? 'Retry save' : adminEdit ? 'Leave now' : 'Sign out now'}
             </button>
-            <button className="ghost" type="button" onClick={() => void signOutAnyway()}>
-              {adminEdit ? 'Leave anyway' : 'Sign out anyway'}
-            </button>
+            {hasUnsaved ? (
+              <button className="ghost" type="button" onClick={() => void signOutAnyway()}>
+                {adminEdit ? 'Leave anyway' : 'Sign out anyway'}
+              </button>
+            ) : null}
             <button className="ghost" type="button" onClick={dismissSignOutPrompt}>
               Cancel
             </button>

@@ -127,7 +127,10 @@ const simple = (result: ApiResult<unknown>): SimpleSaveResult => {
 
 /** Delete one trip (DELETE /api/trips/{id}). */
 export async function deleteTrip(tripId: string): Promise<SimpleSaveResult> {
-  return simple(await apiDelete<DeleteTripResponse>(`/api/trips/${encodeURIComponent(tripId)}`))
+  const result = await apiDelete<DeleteTripResponse>(`/api/trips/${encodeURIComponent(tripId)}`)
+  // Already gone (e.g. its first save never arrived): the delete is done.
+  if (result.kind === 'error' && result.status === 404) return { kind: 'saved' }
+  return simple(result)
 }
 
 /** Persist the current-trip selection (PUT /api/trip-selection). */
@@ -159,6 +162,8 @@ export type TripsApi = {
   deleteTrip: typeof deleteTrip
   saveTripSelection: typeof saveTripSelection
   importTrips: typeof importTrips
+  /** Set when an admin edits another user's trips. */
+  adminEdit?: boolean
 }
 
 const unsupportedInAdminMode = () => Promise.reject(new Error('Not supported in admin edit mode'))
@@ -167,6 +172,7 @@ const unsupportedInAdminMode = () => Promise.reject(new Error('Not supported in 
 export function createAdminTripsApi(userId: string): TripsApi {
   const base = `/api/manage/users/${encodeURIComponent(userId)}/trips`
   return {
+    adminEdit: true,
     loadTrips: async () => toLoadResult(await getUserTrips(userId)),
     saveTrip: (trip, baseVersion) =>
       putTrip(`${base}/${encodeURIComponent(trip.id)}`, trip, baseVersion),

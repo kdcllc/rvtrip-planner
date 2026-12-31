@@ -34,7 +34,7 @@ export function useTripFuelPricing({
   setTripsState,
   persistDerived = true,
 }: Params) {
-  const { garage, debouncedGarage } = useVehicleSettingsContext()
+  const { garage, debouncedGarage, profileSyncStatus } = useVehicleSettingsContext()
   useVehicleProfileSync()
   const [gasPriceByState, setGasPriceByState] = useState<
     Record<string, GasPriceLookupResult>
@@ -151,6 +151,16 @@ export function useTripFuelPricing({
     [currentStops, startState, fuelType, fuelPriceResponses, fallbackGasPrice]
   )
 
+  // Costs from a partial set of inputs (fallback price before the weekly one, default
+  // vehicle before the server garage) would be written and then written back: a save on load.
+  const pricingSettled =
+    profileSyncStatus !== 'loading' &&
+    garage === debouncedGarage &&
+    (!startState || startState in gasPriceByState) &&
+    plannedFuelRequests.every(
+      (r) => `${r.area}|${r.product}|${r.from}|${r.to}` in fuelPriceResults
+    )
+
   const fuelPriceBasis = useMemo(() => summariseBasis(stopPrices), [stopPrices])
   const fuelPriceBasisLabel = useMemo(() => {
     if (!fuelPriceBasis) return ''
@@ -166,21 +176,27 @@ export function useTripFuelPricing({
 
   // Recalculate fuel costs when stops, MPG, fuel type or prices change
   useEffect(() => {
-    if (!persistDerived || !currentTrip || stopPrices.size === 0) {
+    if (!persistDerived || !pricingSettled || !currentTrip) {
       return
     }
 
     // Calculate costs for all stops
-    const updatedStops = calculateStopCostsWithPrices(
-      currentTrip.stops,
-      tripVehicleMpg,
-      stopPrices
-    )
+    // With no price at all, only a blank distance invalidates its stored estimate.
+    const updatedStops =
+      stopPrices.size > 0
+        ? calculateStopCostsWithPrices(currentTrip.stops, tripVehicleMpg, stopPrices)
+        : currentTrip.stops.map((stop) =>
+            stop.distanceFromPreviousMeters == null
+              ? { ...stop, estimatedFuelCost: undefined }
+              : stop
+          )
 
-    // Only update if costs actually changed
+    // Only update if costs actually changed (compared in cents)
+    const toCents = (cost: number | undefined) =>
+      cost == null ? null : Math.round(cost * 100)
     const costChanged = updatedStops.some((stop, idx) => {
       const original = currentTrip.stops[idx]
-      return stop.estimatedFuelCost !== original?.estimatedFuelCost
+      return toCents(stop.estimatedFuelCost) !== toCents(original?.estimatedFuelCost)
     })
 
     if (!costChanged) {
@@ -206,7 +222,7 @@ export function useTripFuelPricing({
         trips: updatedTrips,
       }
     })
-  }, [persistDerived, stopPrices, currentTrip, tripVehicleMpg, setTripsState])
+  }, [persistDerived, pricingSettled, stopPrices, currentTrip, tripVehicleMpg, setTripsState])
 
   return {
     garage,

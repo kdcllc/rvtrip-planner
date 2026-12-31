@@ -295,9 +295,14 @@ describe('AccessRequestsPanel', () => {
       const { user } = await setup()
       Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
       await user.click(screen.getByRole('button', { name: 'Send invite' }))
-      await user.click(await screen.findByRole('button', { name: 'Copy' }))
+      const input = await screen.findByLabelText<HTMLInputElement>(
+        'Invite link for ann@example.com',
+      )
+      // focus() is stubbed so onFocus cannot select: only the explicit select() can.
+      const focus = vi.spyOn(input, 'focus').mockImplementation(() => {})
+      await user.click(screen.getByRole('button', { name: 'Copy' }))
       expect(await screen.findByText(/Could not copy automatically/)).toBeInTheDocument()
-      const input = screen.getByLabelText<HTMLInputElement>('Invite link for ann@example.com')
+      expect(focus).toHaveBeenCalled()
       expect(input.selectionStart).toBe(0)
       expect(input.selectionEnd).toBe(input.value.length)
     })

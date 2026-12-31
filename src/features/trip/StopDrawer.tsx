@@ -266,7 +266,7 @@ const StopDrawerPanel = ({
               <button
                 className="ghost"
                 type="button"
-                onClick={onCancel}
+                onClick={requestClose}
               >
                 Cancel
               </button>

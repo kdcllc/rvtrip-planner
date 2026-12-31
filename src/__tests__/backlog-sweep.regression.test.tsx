@@ -162,11 +162,21 @@ describe('backlog-sweep regressions', () => {
     expect(within(drawer).getByLabelText(/^Address/)).toHaveValue('Moab, UT, USA North')
   })
 
-  it('shows 0, not an empty field, for costs of zero', async () => {
-    const { drawer } = await openStop()
-    for (const label of ['Actual gas cost', 'Actual food cost', 'Actual misc cost']) {
+  it('shows 0, not an empty field, for costs of zero, and keeps a Nightly cost of 0 on edit', async () => {
+    const { user, drawer } = await openStop()
+    const labels = ['Nightly cost', 'Actual gas cost', 'Actual food cost', 'Actual misc cost']
+    for (const label of labels) {
       expect(within(drawer).getByLabelText(label)).toHaveValue(0)
     }
+
+    await user.type(within(drawer).getByLabelText(/^Address/), ' North')
+    await user.click(within(drawer).getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(callsTo('/api/trips/t1', 'PUT').length).toBeGreaterThan(0), {
+      timeout: 5000,
+    })
+    const body = String((callsTo('/api/trips/t1', 'PUT').at(-1)![1] as RequestInit).body)
+    expect(body).toContain('Moab, UT, USA North')
+    expect(body).toContain('"nightlyCost":0')
   })
 
   it('after a failed save, Sign out prompts first and Sign out anyway signs out', async () => {
