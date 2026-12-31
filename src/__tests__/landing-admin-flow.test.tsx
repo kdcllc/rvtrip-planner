@@ -2,7 +2,7 @@
 // Only the transport (fetchWithBackoff) and heavy map/form widgets are stubbed; the invite,
 // admin, auth and storage service layers, AuthProvider and App wiring are real.
 import { forwardRef } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -149,7 +149,7 @@ describe('signed-out landing flow', () => {
 
     expect(await screen.findByLabelText('Invite code')).toHaveValue('XYZ-123')
     expect(screen.queryByRole('heading', { level: 1, name: /plan your next rv road trip/i })).not.toBeInTheDocument()
-    expect(window.location.search).not.toContain('invite')
+    await waitFor(() => expect(window.location.search).not.toContain('invite'))
   })
 })
 

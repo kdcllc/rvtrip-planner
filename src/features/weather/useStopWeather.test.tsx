@@ -73,6 +73,34 @@ describe('useStopWeather', () => {
     expect(result.current.weatherErrors).toEqual({})
   })
 
+  const failedThenPending = async () => {
+    vi.mocked(fetchStopForecast).mockRejectedValueOnce(new Error('NOAA down'))
+    vi.mocked(fetchStopForecast).mockReturnValue(new Promise(() => {}))
+    const stops = [stop('a')]
+    const view = renderHook(() => useStopWeather(stops))
+    await waitFor(() => expect(view.result.current.weatherErrors).toEqual({ a: 'NOAA down' }))
+    return view
+  }
+
+  it('clearStop removes the error entry of a failed stop', async () => {
+    const { result } = await failedThenPending()
+    act(() => result.current.clearStop('a'))
+    expect(result.current.weatherErrors).toEqual({})
+  })
+
+  it('reset removes error entries', async () => {
+    const { result } = await failedThenPending()
+    act(() => result.current.reset())
+    expect(result.current.weatherErrors).toEqual({})
+  })
+
+  it('fetches again after reset', async () => {
+    const { result } = await failedThenPending()
+    expect(fetchStopForecast).toHaveBeenCalledTimes(1)
+    act(() => result.current.reset())
+    await waitFor(() => expect(fetchStopForecast).toHaveBeenCalledTimes(2))
+  })
+
   it('prunes forecasts of removed stops', async () => {
     const view = await loaded()
     view.rerender({ s: [BOTH[1]] })
