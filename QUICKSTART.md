@@ -62,7 +62,8 @@ Create `api/local.settings.json` (git-ignored):
     "SESSION_SECRET": "replace-with-a-long-random-string",
     "APP_BASE_URL": "http://localhost:4280",
     "ADMIN_EMAILS": "admin@example.com",
-    "EIA_API_KEY": ""
+    "EIA_API_KEY": "",
+    "RIDB_API_KEY": ""
   }
 }
 ```
@@ -76,6 +77,7 @@ Generate a session secret with `node -e "console.log(require('crypto').randomByt
 | `APP_BASE_URL` | yes | Origin the API accepts changes from; also used in emailed links. Must match the URL you browse, `http://localhost:4280` |
 | `ADMIN_EMAILS` | no | Comma-separated emails of accounts that see the Admin view (users, trips, access requests, invites, system status, audit log). Include `admin@example.com` to make the seeded account an admin |
 | `EIA_API_KEY` | no | Free key from eia.gov/opendata for weekly fuel-price history. Leave it empty or omit it and fuel costs use today's national average as before |
+| `RIDB_API_KEY` | no | Free key from ridb.recreation.gov for federal campgrounds in the campground search. Without it they are omitted; state parks and OpenStreetMap campgrounds still show |
 | `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS` | no | Azure Communication Services email. Without them no email is sent: password-reset mail does not arrive, and for invites the admin panel reports "Email not sent" and shows the link to copy |
 
 The same names, with a comment each, are in [.env.example](.env.example). The names come from `api/src/shared/config.ts`. The optional `EIA_API_KEY` is not yet listed in `.env.example`.

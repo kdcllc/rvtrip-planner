@@ -25,6 +25,9 @@
     "eiaApiKey": {
       "value": "${EIA_API_KEY=}"
     },
+    "ridbApiKey": {
+      "value": "${RIDB_API_KEY=}"
+    },
     "customEmailDomain": {
       "value": "${CUSTOM_EMAIL_DOMAIN=moedim.dev}"
     },

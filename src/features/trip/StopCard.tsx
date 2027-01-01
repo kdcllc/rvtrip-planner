@@ -19,6 +19,8 @@ type StopCardProps = {
   onToggleStopSelection: (stopId: string) => void
   onReorderStop: (stopId: string, direction: 'up' | 'down') => void
   openEditDrawer: (stop: TripStop) => void
+  /** Shows the Campgrounds action on stops with a location. */
+  onFindCampgrounds?: (stopId: string) => void
   onCurrentStopChange?: (stopId: string | null) => void
   onSelectStop?: (stopId: string) => void
   onPreviewStop?: (stopId: string | null) => void
@@ -106,6 +108,7 @@ export function StopCard({
   onToggleStopSelection,
   onReorderStop,
   openEditDrawer,
+  onFindCampgrounds,
   onCurrentStopChange,
   onSelectStop,
   onPreviewStop,
@@ -210,6 +213,18 @@ export function StopCard({
             Details
             <Icon name={isExpanded ? 'chevron-up' : 'chevron-down'} size={16} />
           </button>
+          {onFindCampgrounds && stop.location ? (
+            <button
+              className="ghost stop-icon-button"
+              type="button"
+              data-campgrounds-button
+              aria-label={`Find campgrounds near ${stop.label}`}
+              title="Campgrounds"
+              onClick={() => onFindCampgrounds(stop.id)}
+            >
+              <Icon name="map" />
+            </button>
+          ) : null}
           <button
             className="ghost stop-icon-button"
             type="button"

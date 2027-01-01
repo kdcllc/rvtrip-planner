@@ -42,6 +42,10 @@ param adminEmails string = 'travel@kingdavidconsulting.com'
 @secure()
 param eiaApiKey string = ''
 
+@description('Optional RIDB API key for federal campground search; the RIDB_API_KEY app setting is set only when non-empty')
+@secure()
+param ridbApiKey string = ''
+
 @description('Custom email sending domain (e.g. example.com). Empty = no custom domain; the Azure-managed domain is used.')
 param customEmailDomain string = ''
 
@@ -159,6 +163,7 @@ module appSettings 'core/host/staticwebapp-appsettings.bicep' = {
     sessionSecret: sessionSecret
     adminEmails: adminEmails
     eiaApiKey: eiaApiKey
+    ridbApiKey: ridbApiKey
   }
 }
 

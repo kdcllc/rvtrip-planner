@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TripStopSchema } from '@contract/trip'
 import type { Trip } from '../../domain/trip/types'
 import legacyFixture from './__fixtures__/legacy-trip-payload-v1.json'
 import {
@@ -224,4 +225,17 @@ describe('trips backup', () => {
       'rv-trips-backup-2024-03-04.json',
     )
   })
+})
+
+describe('campground source names', () => {
+  it.each(['NC State Parks', 'SC State Parks', 'Recreation.gov', 'Harvest Hosts'] as const)(
+    'keeps %s through contract parse and JSON export/import',
+    (name) => {
+      const source = { name, url: 'https://example.org/book' }
+      const stop = TripStopSchema.parse({ ...trip.stops[0], source })
+      const exported = JSON.stringify(buildTripFilePayload({ ...trip, stops: [stop] }))
+      const result = parseTripFilePayload(JSON.parse(exported))
+      expect(result.payload.trip.stops[0].source).toMatchObject(source)
+    },
+  )
 })

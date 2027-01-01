@@ -9,6 +9,9 @@ const TripStopSourceNameSchema = z.enum([
   'Campendium',
   'Harvest Hosts',
   'RV Parky',
+  'Recreation.gov',
+  'SC State Parks',
+  'NC State Parks',
   'Other',
 ])
 const ReservationStatusSchema = z.enum(['reserved', 'unreserved'])

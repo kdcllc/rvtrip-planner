@@ -1,7 +1,7 @@
 # Database (SQL Server / Azure SQL)
 
 Schema lives in `db/migrations/*.sql` (T-SQL, idempotent). Tables: `users`, `sessions`,
-`password_reset_tokens`, `trips` (legacy), `user_trips`, `invite_requests`, `invite_codes`, `vehicle_profiles`, `fuel_price_weekly`, `admin_audit`.
+`password_reset_tokens`, `trips` (legacy), `user_trips`, `invite_requests`, `invite_codes`, `vehicle_profiles`, `fuel_price_weekly`, `admin_audit`, `campground_cache`.
 `trips.data` stores the `Trip`/`TripsState` shape as JSON text; `user_trips.data` holds one `Trip` per row.
 
 ## Migration 002
@@ -27,6 +27,12 @@ Adds `users.disabled_at`, `users.deleted_at` and `users.last_login_at` (account 
 login), `user_trips.deleted_at` (trip soft delete, by the owner or an admin) and `admin_audit` (admin audit log; no foreign key to
 `users`, so audit rows outlive purged users). Idempotent; re-running is a no-op. **Apply it before deploying
 the API that uses it**; the deploy workflow applies migrations automatically.
+
+## Migration 005
+
+Adds `campground_cache` (cached campground search results, served by `/api/campgrounds`; public campground
+data only, no user data). Idempotent; re-running is a no-op. **Apply it before deploying the API that uses
+it**; the deploy workflow applies migrations automatically.
 
 This file is the database reference. The step-by-step local setup is in [QUICKSTART.md](../QUICKSTART.md); deployment is in [DEPLOYMENT.md](../DEPLOYMENT.md).
 

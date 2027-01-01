@@ -211,3 +211,23 @@ describe('StopCard drive time', () => {
     expect(screen.queryByText('Drive time:')).not.toBeInTheDocument()
   })
 })
+
+describe('StopCard campgrounds action', () => {
+  const name = 'Find campgrounds near Stop a'
+  const location = { lat: 1, lng: 2 }
+
+  it('reports the stop id for a stop with a location', () => {
+    const onFindCampgrounds = vi.fn()
+    renderCard([makeStop('a', { location })], 0, { onFindCampgrounds })
+    fireEvent.click(button(name))
+    expect(onFindCampgrounds).toHaveBeenCalledWith('a')
+  })
+
+  it.each([
+    ['the stop has no location', {}, vi.fn()],
+    ['campground search is off', { location }, undefined],
+  ])('is absent when %s', (_, extra, onFindCampgrounds) => {
+    renderCard([makeStop('a', extra)], 0, { onFindCampgrounds })
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+})

@@ -14,6 +14,8 @@ export type {
 } from '@contract/admin'
 export type {
   AdminInviteRequest,
+  CampgroundSearchQuery,
+  CampgroundSearchResponse,
   CreateAdminInvite,
   CreateInviteRequest,
   CreateInviteResponse,

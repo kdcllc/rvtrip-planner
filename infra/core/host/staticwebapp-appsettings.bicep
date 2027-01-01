@@ -23,6 +23,9 @@ param adminEmails string
 @secure()
 param eiaApiKey string = ''
 
+@secure()
+param ridbApiKey string = ''
+
 resource site 'Microsoft.Web/staticSites@2023-01-01' existing = {
   name: staticSiteName
 }
@@ -42,5 +45,5 @@ resource appSettings 'Microsoft.Web/staticSites/config@2023-01-01' = {
     APP_BASE_URL: appBaseUrl
     ACS_SENDER_ADDRESS: acsSenderAddress
     ADMIN_EMAILS: adminEmails
-  }, empty(eiaApiKey) ? {} : { EIA_API_KEY: eiaApiKey })
+  }, empty(eiaApiKey) ? {} : { EIA_API_KEY: eiaApiKey }, empty(ridbApiKey) ? {} : { RIDB_API_KEY: ridbApiKey })
 }

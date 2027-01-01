@@ -19,6 +19,9 @@ const TRIP_STOP_SOURCE_NAMES: TripStopSourceName[] = [
   'Campendium',
   'Harvest Hosts',
   'RV Parky',
+  'Recreation.gov',
+  'SC State Parks',
+  'NC State Parks',
   'Other',
 ]
 

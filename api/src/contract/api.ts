@@ -128,3 +128,6 @@ export type GetFuelPricesResponse = {
   points: FuelPricePoint[]
   latest: FuelPricePoint | null
 }
+
+// ---- GET /api/campgrounds ----
+export type { CampgroundSearchQuery, CampgroundSearchResponse } from './campground'

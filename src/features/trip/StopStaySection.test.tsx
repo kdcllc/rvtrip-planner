@@ -52,3 +52,15 @@ describe('StopStaySection legacy site type', () => {
     expect(onFieldChange).toHaveBeenCalledWith('sourceSiteType', 'Campground')
   })
 })
+
+describe('StopStaySection campground source names', () => {
+  it('lists the three new names and shows the stop source', () => {
+    renderStay({ sourceName: 'SC State Parks' })
+    const select = screen.getByLabelText<HTMLSelectElement>('Source name')
+    const options = [...select.options].map((option) => option.value)
+    expect(options).toEqual(
+      expect.arrayContaining(['Recreation.gov', 'SC State Parks', 'NC State Parks']),
+    )
+    expect(select.value).toBe('SC State Parks')
+  })
+})

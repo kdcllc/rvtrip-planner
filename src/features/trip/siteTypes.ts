@@ -92,5 +92,8 @@ export const SITE_TYPES_BY_SOURCE: Record<TripStopSourceName, SiteType[]> = {
     { value: 'Free Parking', label: 'Free Parking' },
     { value: 'Other', label: 'Other' },
   ],
+  'Recreation.gov': ALL_SITE_TYPES,
+  'SC State Parks': ALL_SITE_TYPES,
+  'NC State Parks': ALL_SITE_TYPES,
   'Other': ALL_SITE_TYPES,
 }

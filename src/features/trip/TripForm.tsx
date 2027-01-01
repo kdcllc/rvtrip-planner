@@ -5,10 +5,12 @@ import {
   useId,
   useImperativeHandle,
   useRef,
+  useState,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Icon } from '../../components/common/Icon'
 import { MEDIA } from '../../config/layout'
+import { useCampgroundSearch } from '../../hooks/useCampgroundSearch'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
 import type { StopForecast } from '../../domain/weather/types'
 import type { TripStop } from '../../domain/trip/types'
@@ -16,6 +18,7 @@ import { StopDrawer } from './StopDrawer'
 import type { MapBounds } from '../../services/campsiteSearch'
 import { TripStays } from './TripStays'
 import { StopCard } from './StopCard'
+import { CampgroundPanel } from './CampgroundPanel'
 import { StopsSelectionBar } from './StopsSelectionBar'
 import { useStopDrawer } from './useStopDrawer'
 
@@ -40,10 +43,13 @@ type TripFormProps = {
   onPreviewStop?: (stopId: string | null) => void
   /** Where the stop drawer is portalled; rendered in place when not given. */
   overlayContainer?: HTMLElement | null
+  /** Adds the Campgrounds action to stop cards. */
+  enableCampgroundSearch?: boolean
 }
 
 export type TripFormRef = {
   openAddDrawer: () => void
+  closeCampgrounds: () => void
 }
 
 const scrollBehavior = (): ScrollBehavior =>
@@ -90,6 +96,7 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
   onSelectStop,
   onPreviewStop,
   overlayContainer,
+  enableCampgroundSearch = false,
 }: TripFormProps, ref) {
   const listRef = useRef<HTMLDivElement>(null)
   const [isStaysOpen, setIsStaysOpen] = useLocalStorage('rvtrip.staysOpen', true)
@@ -117,9 +124,45 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
     validateCurrentAddress,
   } = useStopDrawer({ onAddStop, onRemoveStop, onUpdateStop })
 
-  // Expose openAddDrawer via ref for external callers
+  const { clear: clearCampgrounds } = useCampgroundSearch()
+  const [campgroundStopId, setCampgroundStopId] = useState<string | null>(null)
+  const openStop = stops.find((stop) => stop.id === campgroundStopId)
+  const campgroundStop = openStop?.location
+    ? { ...openStop, location: openStop.location }
+    : null
+  const isStopGone = campgroundStopId !== null && !campgroundStop
+
+  const closeCampgrounds = () => {
+    if (campgroundStopId === null) return
+    setCampgroundStopId(null)
+    clearCampgrounds()
+  }
+
+  // The stop was removed or another trip was loaded: close, then clear after the commit.
+  const [droppedCount, setDroppedCount] = useState(0)
+  if (isStopGone) {
+    setCampgroundStopId(null)
+    setDroppedCount((count) => count + 1)
+  }
+  useEffect(() => {
+    if (droppedCount > 0) clearCampgrounds()
+  }, [droppedCount, clearCampgrounds])
+
+  // Back and Escape return focus to the button that opened the panel.
+  const handleCampgroundsBack = () => {
+    const stopId = campgroundStopId
+    if (stopId === null) return
+    flushSync(closeCampgrounds)
+    findStopRow(listRef.current, stopId)
+      ?.querySelector<HTMLElement>('[data-campgrounds-button]')
+      ?.focus()
+  }
+
+  // Expose the drawer and the panel to external callers
   useImperativeHandle(ref, () => ({
     openAddDrawer,
+    // Flushed, so the itinerary is visible again when the caller continues.
+    closeCampgrounds: () => flushSync(closeCampgrounds),
   }))
 
   // Bring the preferred stop into view when the key changes
@@ -195,7 +238,16 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
         />
       )}
 
-      <div ref={listRef} className="stop-list">
+      {campgroundStop ? (
+        <CampgroundPanel
+          key={campgroundStop.id}
+          stop={campgroundStop}
+          onUpdateStop={onUpdateStop}
+          onClose={handleCampgroundsBack}
+        />
+      ) : null}
+
+      <div ref={listRef} className="stop-list" hidden={Boolean(campgroundStop)}>
         {stops.length === 0 ? (
           <div className="empty-state">
             <p>No stops yet. Start by adding your first destination.</p>
@@ -214,6 +266,7 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
                 onToggleStopSelection={onToggleStopSelection}
                 onReorderStop={onReorderStop}
                 openEditDrawer={openEditDrawer}
+                onFindCampgrounds={enableCampgroundSearch ? setCampgroundStopId : undefined}
                 onCurrentStopChange={onCurrentStopChange}
                 onSelectStop={onSelectStop}
                 onPreviewStop={onPreviewStop}
@@ -228,7 +281,7 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
       </div>
 
       {stops.length > 0 && (
-        <div className="stop-stays-section">
+        <div className="stop-stays-section" hidden={Boolean(campgroundStop)}>
           <button
             className="ghost stop-stays-toggle"
             type="button"
