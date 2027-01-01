@@ -151,6 +151,29 @@ describe('tripFile', () => {
     expect(payload.trip.stops[0].note).toBe(`Reservation: ${reservationNote}`)
   })
 
+  it('round-trips durationFromPreviousSeconds and leaves it unset when absent', () => {
+    const timed: Trip = {
+      ...trip,
+      stops: [trip.stops[0], { ...trip.stops[1], durationFromPreviousSeconds: 9600 }],
+    }
+    const payload = buildTripFilePayload(timed)
+    expect(payload.checksum).not.toBe(buildTripFilePayload(trip).checksum)
+    const { stops } = parseTripFilePayload(JSON.parse(JSON.stringify(payload))).payload.trip
+    expect(stops[0].durationFromPreviousSeconds).toBeUndefined()
+    expect(stops[1].durationFromPreviousSeconds).toBe(9600)
+    expect(JSON.stringify(buildTripFilePayload(trip))).not.toContain('durationFromPreviousSeconds')
+  })
+
+  it('drops a negative or non-number durationFromPreviousSeconds on import', () => {
+    for (const bad of [-1, '9600', null]) {
+      const raw = JSON.parse(JSON.stringify(buildTripFilePayload(trip)))
+      raw.trip.stops[1].durationFromPreviousSeconds = bad
+      const result = parseTripFilePayload(raw)
+      expect(result.skippedStops).toBe(0)
+      expect(result.payload.trip.stops[1].durationFromPreviousSeconds).toBeUndefined()
+    }
+  })
+
   it('builds a stable file name', () => {
     expect(createTripFileName(trip)).toBe('trip-summer-loop-trip-1.json')
     expect(createTripFileName({ ...trip, name: '!!!' })).toBe('trip-untitled-trip-1.json')

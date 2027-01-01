@@ -60,6 +60,7 @@ export function createStopsChecksum(stops: TripStop[]): string {
     status: stop.status ?? 'idle',
     manualEntry: stop.manualEntry ?? false,
     distanceFromPreviousMeters: stop.distanceFromPreviousMeters ?? null,
+    durationFromPreviousSeconds: stop.durationFromPreviousSeconds ?? null,
     estimatedFuelCost: stop.estimatedFuelCost ?? null,
     reservationStatus: stop.reservationStatus ?? '',
     confirmationNumber: stop.confirmationNumber ?? '',
@@ -294,6 +295,11 @@ function sanitizeStop(
     typeof stopData.distanceFromPreviousMeters === 'number'
       ? stopData.distanceFromPreviousMeters
       : undefined
+  const rawDuration = stopData.durationFromPreviousSeconds
+  const durationFromPreviousSeconds =
+    typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration >= 0
+      ? rawDuration
+      : undefined
   const estimatedFuelCost =
     typeof stopData.estimatedFuelCost === 'number' ? stopData.estimatedFuelCost : undefined
 
@@ -332,6 +338,7 @@ function sanitizeStop(
     status,
     manualEntry,
     distanceFromPreviousMeters,
+    durationFromPreviousSeconds,
     estimatedFuelCost,
     reservationStatus,
     confirmationNumber,
