@@ -151,15 +151,17 @@ export function useTripFuelPricing({
     [currentStops, startState, fuelType, fuelPriceResponses, fallbackGasPrice]
   )
 
+  const fuelPricesLoaded = plannedFuelRequests.every(
+    (r) => `${r.area}|${r.product}|${r.from}|${r.to}` in fuelPriceResults
+  )
+
   // Costs from a partial set of inputs (fallback price before the weekly one, default
   // vehicle before the server garage) would be written and then written back: a save on load.
   const pricingSettled =
     profileSyncStatus !== 'loading' &&
     garage === debouncedGarage &&
     (!startState || startState in gasPriceByState) &&
-    plannedFuelRequests.every(
-      (r) => `${r.area}|${r.product}|${r.from}|${r.to}` in fuelPriceResults
-    )
+    fuelPricesLoaded
 
   const fuelPriceBasis = useMemo(() => summariseBasis(stopPrices), [stopPrices])
   const fuelPriceBasisLabel = useMemo(() => {
@@ -173,6 +175,14 @@ export function useTripFuelPricing({
     } else label = hasFallback ? 'Mixed: weekly and national prices' : 'Weekly prices (EIA)'
     return fuelType === 'diesel' ? `${label} · diesel` : label
   }, [fuelPriceBasis, stopPrices, fuelType])
+
+  // True when a priced stop fell through to the built-in price (national lookup failed).
+  // Waits for the weekly prices so the hint does not flash while they load.
+  const usesDefaultFuelPrice =
+    fuelPricesLoaded &&
+    !!startState &&
+    !!gasPriceByState[startState]?.source?.startsWith('Hardcoded Fallback') &&
+    [...stopPrices.values()].some((entry) => entry.basis === 'fallback')
 
   // Recalculate fuel costs when stops, MPG, fuel type or prices change
   useEffect(() => {
@@ -232,5 +242,6 @@ export function useTripFuelPricing({
     startState,
     gasPriceByState,
     fuelPriceBasisLabel,
+    usesDefaultFuelPrice,
   }
 }

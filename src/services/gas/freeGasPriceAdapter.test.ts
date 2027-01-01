@@ -92,16 +92,30 @@ describe('FreeGasPriceAdapter', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('caches failures too, until the cache is cleared', async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({}, 502))
+  it.each([401, 502, 503])('does not cache a %i response', async (status) => {
+    // apiClient retries a 503 itself; Retry-After 0 keeps those retries instant.
+    fetchMock.mockImplementation(
+      async () => new Response('{}', { status, headers: { 'Retry-After': '0' } })
+    )
+    const adapter = new FreeGasPriceAdapter()
+
+    expect((await adapter.getPriceForState('TX')).error).toBeTruthy()
+    fetchMock.mockReset().mockResolvedValue(jsonResponse(proxyBody))
+    const second = await adapter.getPriceForState('TX')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(second.pricePerGallon).toBe(3.21)
+    expect(second.error).toBeUndefined()
+  })
+
+  it('does not cache a thrown fetch', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(jsonResponse(proxyBody))
     const adapter = new FreeGasPriceAdapter()
 
     await adapter.getPriceForState('TX')
-    await adapter.getPriceForState('TX')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    adapter.clearCache()
-    await adapter.getPriceForState('TX')
+    expect((await adapter.getPriceForState('TX')).pricePerGallon).toBe(3.21)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

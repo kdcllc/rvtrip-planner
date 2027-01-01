@@ -18,6 +18,7 @@ const pricing = {
   selectedTripVehicleId: 'v1',
   setTripVehicle: vi.fn(),
   fuelPriceBasisLabel: '',
+  usesDefaultFuelPrice: false,
 } as unknown as Parameters<typeof TripSummaryCard>[0]['pricing']
 
 const openDetails = () => fireEvent.click(screen.getByRole('button', { name: 'Trip details' }))
@@ -154,5 +155,32 @@ describe('TripSummaryCard contents', () => {
     expect(setTripVehicle).toHaveBeenCalledWith('v2')
     fireEvent.click(screen.getByRole('button', { name: 'Manage vehicles' }))
     expect(onManageVehicles).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TripSummaryCard default price hint', () => {
+  const hint = (usesDefaultFuelPrice: boolean, cost = 10, vehicleLocked = false) => {
+    cleanup()
+    render(
+      <TripSummaryCard
+        stopCount={1}
+        hasTrip
+        totals={{ ...totals, tripTotalFuelCost: cost }}
+        pricing={{ ...pricing, usesDefaultFuelPrice }}
+        onManageVehicles={vi.fn()}
+        vehicleLocked={vehicleLocked}
+      />
+    )
+    return screen.queryByText('Estimated with a default price')
+  }
+
+  it('shows next to the fuel cost when the default price was used', () => {
+    expect(hint(true)?.parentElement?.textContent).toContain('$10.00')
+  })
+
+  it('is hidden without the default price, without a cost, or when locked', () => {
+    expect(hint(false)).toBeNull()
+    expect(hint(true, 0)).toBeNull()
+    expect(hint(true, 10, true)).toBeNull()
   })
 })
