@@ -79,13 +79,16 @@ Decision gate: multiple approaches → present tradeoffs and **wait**.
 | `src/services/maps/**` | `maplibre-tile-sources`, `maplibre-cartography`, `vitest` | `.agents/instructions/reactjs.md` |
 | `src/services/**` | `vitest`, `typescript-advanced-types` | `.agents/instructions/reactjs.md` |
 | `src/hooks/**` | `vercel-react-best-practices`, `vitest` | `.agents/instructions/reactjs.md` |
-| `src/features/**`, `src/components/**`, `src/app/**` | `vercel-react-best-practices`, `web-design-guidelines`, `accessibility`, `vitest` (+ `maplibre-cartography` for map views, `vercel-react-view-transitions` for animated transitions) | `.agents/instructions/reactjs.md` |
+| `src/features/**`, `src/components/**`, `src/app/**` | `ui-ux-pro-max`, `vercel-react-best-practices`, `web-design-guidelines`, `accessibility`, `vitest` (+ `maplibre-cartography` for map views, `vercel-react-view-transitions` for animated transitions) | `.agents/instructions/reactjs.md` |
+| `src/**/*.css`, `index.html`, `public/**` | `ui-ux-pro-max`, `web-design-guidelines`, `accessibility` | `.agents/instructions/reactjs.md` |
+| **Any UX work, whatever layer** (new or changed screen, layout, styling, responsive/mobile behavior, interaction, copy, map visuals, motion) | `ui-ux-pro-max`, `web-design-guidelines`, `accessibility` — always, plus the layer's own skills; `maplibre-cartography` for map visuals, `vercel-react-view-transitions` for motion | `.agents/instructions/reactjs.md` |
+| Architecture change, new module/boundary, or a failing design gate (`.claude/skills/software-design/scripts/gate`) | `software-design` | `design/layout.txt`, `design/adr/` |
 | `api/**`, `db/**` | `azure-sql-database`, `vitest`, `typescript-advanced-types` | — |
 | `infra/**`, `azure.yaml`, `staticwebapp.config.json` | `azure-validate`, then `azure-deploy` | — |
 | `.github/workflows/**` | `github-actions-templates` | — |
 | `README.md`, `QUICKSTART.md`, `DEPLOYMENT.md`, `docs/**` (docs phase) | `documentation-writer` | — |
 
-Plus `test-ladder` in every implement/test package, and the ground-truth docs (README.md (current shipped behavior) and PLAN.md (locked roadmap decisions for the Azure multi-user upgrade)) for any domain task.
+UX rule: a goal or task with any user-visible UI change lists `ui-ux-pro-max`, `web-design-guidelines` and `accessibility` in its context package, and the evaluator and qa-evaluator review it against them. Plus `test-ladder` in every implement/test package, and the ground-truth docs (README.md (current shipped behavior) and PLAN.md (locked roadmap decisions for the Azure multi-user upgrade)) for any domain task.
 
 ## Phase 3 — Goal evaluation (loop until PASS)
 
