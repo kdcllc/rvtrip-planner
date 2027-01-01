@@ -43,6 +43,8 @@ jobs:
       SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
       # Optional: EIA API key for fuel-price history (setting omitted when empty).
       EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      # Optional: RIDB API key for federal campground search (setting omitted when empty).
+      RIDB_API_KEY: ${{ secrets.RIDB_API_KEY }}
       # Optional: comma-separated admin emails (infra default applies when empty).
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       # Optional USE_CUSTOM_EMAIL_DOMAIN: send from the custom email domain (true once it is verified; infra default is false).
@@ -96,6 +98,12 @@ jobs:
         run: |
           if [ -n "$EIA_API_KEY" ]; then
             azd env set EIA_API_KEY "$EIA_API_KEY"
+          fi
+
+      - name: Set optional RIDB_API_KEY
+        run: |
+          if [ -n "$RIDB_API_KEY" ]; then
+            azd env set RIDB_API_KEY "$RIDB_API_KEY"
           fi
 
       - name: Set optional USE_CUSTOM_EMAIL_DOMAIN

@@ -16,6 +16,14 @@ import {
 } from '../../services/maps/mapUtils'
 import { buildStopPopupContent } from './stopPopupContent'
 import { mapSummary } from './mapSummary'
+import type { Campground } from '@contract/campground'
+import {
+  CAMPGROUND_HIT_LAYER_ID,
+  CAMPGROUND_LAYER_ID,
+  CAMPGROUND_SOURCE_ID,
+  removeCampgrounds,
+  showCampgrounds,
+} from './campgroundLayer'
 import { MEDIA } from '../../config/layout'
 import type { TripMapLayoutProps } from '../trip/layoutTypes'
 
@@ -26,10 +34,17 @@ type TripMapProps = TripMapLayoutProps & {
   onStopDoubleClick?: (stopId: string) => void
   highlightStopId?: string | null
   focusRequest?: { stopId: string; nonce: number } | null
+  campgrounds?: Campground[]
+  selectedCampgroundId?: string | null
+  onCampgroundSelect?: (id: string) => void
+  /** Location of the searched stop; fitted together with the campgrounds. */
+  campgroundCenter?: { lat: number; lng: number } | null
 }
 
 const DEFAULT_CENTER: [number, number] = [-115.1398, 36.1699]
 const DEFAULT_FIT_PADDING = 60
+const CAMPGROUND_FIT_MAX_ZOOM = 13
+const NO_CAMPGROUNDS: Campground[] = []
 // The OSM tiles are light in both themes, so the route line is fixed, not themed.
 // WCAG contrast of #0f766e: land #f2efe9 4.77:1, water #aad3df 3.41:1, white
 // (roads and the casing under the line) 5.47:1.
@@ -70,6 +85,38 @@ const fitStops = (
   }
 }
 
+// Eases to a point only if it is outside the visible area; the zoom does not change.
+const easeIfHidden = (
+  map: maplibregl.Map,
+  location: { lat: number; lng: number },
+  inset: TripMapLayoutProps['padding']
+) => {
+  if (inset) {
+    // Visible means inside the area that no overlay covers.
+    const { x, y } = map.project([location.lng, location.lat])
+    const { clientWidth, clientHeight } = map.getContainer()
+    if (
+      x >= inset.left &&
+      x <= clientWidth - inset.right &&
+      y >= inset.top &&
+      y <= clientHeight - inset.bottom
+    ) {
+      return
+    }
+  } else if (map.getBounds().contains([location.lng, location.lat])) {
+    return
+  }
+
+  const reduceMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(MEDIA.reducedMotion).matches
+  map.easeTo({
+    center: [location.lng, location.lat],
+    offset: inset ? paddingOffset(inset) : [0, 0],
+    duration: reduceMotion ? 0 : 600,
+  })
+}
+
 export const TripMap = ({
   stops,
   onBoundsChange,
@@ -78,6 +125,10 @@ export const TripMap = ({
   highlightStopId = null,
   focusRequest = null,
   padding,
+  campgrounds = NO_CAMPGROUNDS,
+  selectedCampgroundId = null,
+  onCampgroundSelect,
+  campgroundCenter = null,
 }: TripMapProps) => {
   const summaryId = useId()
   const paddingRef = useRef(padding)
@@ -99,6 +150,9 @@ export const TripMap = ({
   const highlightStopIdRef = useRef<string | null>(highlightStopId)
   const stopsRef = useRef<TripStop[]>(stops)
   const lastFocusNonceRef = useRef<number | null>(null)
+  const hasCampgrounds = campgrounds.length > 0
+  const campgroundsRef = useRef(campgrounds)
+  const onCampgroundSelectRef = useRef(onCampgroundSelect)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState<string | null>(null)
 
@@ -175,12 +229,20 @@ export const TripMap = ({
     paddingRef.current = padding
   }, [padding])
 
+  // Declared before the fitting effects, which read these in the same commit.
+  useEffect(() => {
+    campgroundsRef.current = campgrounds
+    onCampgroundSelectRef.current = onCampgroundSelect
+  }, [campgrounds, onCampgroundSelect])
+
   // When the covered area changes (the mobile sheet moved), fit the stops again,
   // unless the user has moved the map since the last fit.
   const fittedBottomRef = useRef(padding?.bottom)
   useEffect(() => {
     if (fittedBottomRef.current === padding?.bottom) return
     fittedBottomRef.current = padding?.bottom
+    // Shown campgrounds are fitted instead, further down.
+    if (campgroundsRef.current.length > 0) return
     if (mapReady && mapRef.current && !userMovedRef.current) fitStops(mapRef.current, stopsRef.current, padding)
   }, [mapReady, padding])
 
@@ -407,6 +469,12 @@ export const TripMap = ({
               },
             })
 
+            // Route lines stay below campground pins that are already shown.
+            const addRouteLayer = (layer: maplibregl.LayerSpecification) => {
+              if (map.getLayer(CAMPGROUND_LAYER_ID)) map.addLayer(layer, CAMPGROUND_LAYER_ID)
+              else map.addLayer(layer)
+            }
+
             // The casing is added first so the main line draws on top of it.
             const layers = [
               { id: casingId, color: ROUTE_CASING_COLOR, width: ROUTE_WIDTH + 3, opacity: 0.9 },
@@ -414,7 +482,7 @@ export const TripMap = ({
             ]
             routeSourceIdsRef.current.push(sourceId)
             layers.forEach(({ id, color, width, opacity }) => {
-              map.addLayer({
+              addRouteLayer({
                 id,
                 type: 'line',
                 source: sourceId,
@@ -460,8 +528,10 @@ export const TripMap = ({
 
     void calculateRoutes()
 
-    fitStops(map, validStops, paddingRef.current)
-    userMovedRef.current = false
+    if (campgroundsRef.current.length === 0) {
+      fitStops(map, validStops, paddingRef.current)
+      userMovedRef.current = false
+    }
 
     return () => {
       cancelled = true
@@ -498,33 +568,78 @@ export const TripMap = ({
       return
     }
 
+    easeIfHidden(mapRef.current, location, paddingRef.current)
+  }, [mapReady, focusRequest])
+
+  // Also adds the layers again if a style reload dropped them.
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return
     const map = mapRef.current
-    const inset = paddingRef.current
-    if (inset) {
-      // Visible means inside the area that no overlay covers.
-      const { x, y } = map.project([location.lng, location.lat])
-      const { clientWidth, clientHeight } = map.getContainer()
-      if (
-        x >= inset.left &&
-        x <= clientWidth - inset.right &&
-        y >= inset.top &&
-        y <= clientHeight - inset.bottom
-      ) {
-        return
-      }
-    } else if (map.getBounds().contains([location.lng, location.lat])) {
+    if (campgrounds.length === 0) {
+      removeCampgrounds(map)
       return
     }
+    showCampgrounds(map, campgrounds, selectedCampgroundId)
+    const restore = () => {
+      if (!map.getSource(CAMPGROUND_SOURCE_ID)) {
+        showCampgrounds(map, campgrounds, selectedCampgroundId)
+      }
+    }
+    map.on('styledata', restore)
+    return () => {
+      map.off('styledata', restore)
+    }
+  }, [mapReady, campgrounds, selectedCampgroundId])
 
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    map.easeTo({
-      center: [location.lng, location.lat],
-      offset: inset ? paddingOffset(inset) : [0, 0],
-      duration: reduceMotion ? 0 : 600,
+  useEffect(() => {
+    if (!mapReady || !mapRef.current || !hasCampgrounds) return
+    const map = mapRef.current
+    const handleClick = (event: maplibregl.MapLayerMouseEvent) => {
+      const id: unknown = event.features?.[0]?.properties.id
+      if (typeof id === 'string') onCampgroundSelectRef.current?.(id)
+    }
+    const setCursor = (cursor: string) => () => {
+      map.getCanvas().style.cursor = cursor
+    }
+    const showPointer = setCursor('pointer')
+    const hidePointer = setCursor('')
+    map.on('click', CAMPGROUND_HIT_LAYER_ID, handleClick)
+    map.on('mouseenter', CAMPGROUND_HIT_LAYER_ID, showPointer)
+    map.on('mouseleave', CAMPGROUND_HIT_LAYER_ID, hidePointer)
+    return () => {
+      map.off('click', CAMPGROUND_HIT_LAYER_ID, handleClick)
+      map.off('mouseenter', CAMPGROUND_HIT_LAYER_ID, showPointer)
+      map.off('mouseleave', CAMPGROUND_HIT_LAYER_ID, hidePointer)
+      // The map is already removed when the whole component unmounts.
+      if (mapRef.current === map) hidePointer()
+    }
+  }, [mapReady, hasCampgrounds])
+
+  // Fits new results and a changed covered area. Padding is compared by value, so an
+  // equal object on a re-render does not move the map.
+  const { top, right, bottom, left } = padding ?? {}
+  const centerLat = campgroundCenter?.lat
+  const centerLng = campgroundCenter?.lng
+  useEffect(() => {
+    if (!mapReady || !mapRef.current || campgrounds.length === 0) return
+    const bounds = new maplibregl.LngLatBounds()
+    campgrounds.forEach(({ lat, lng }) => bounds.extend([lng, lat]))
+    if (centerLat !== undefined && centerLng !== undefined) {
+      bounds.extend([centerLng, centerLat])
+    }
+    mapRef.current.fitBounds(bounds, {
+      padding: paddingRef.current ?? DEFAULT_FIT_PADDING,
+      maxZoom: CAMPGROUND_FIT_MAX_ZOOM,
+      duration: 0,
     })
-  }, [mapReady, focusRequest])
+  }, [mapReady, campgrounds, centerLat, centerLng, top, right, bottom, left])
+
+  // Runs after the fit, and only when the selection changes.
+  useEffect(() => {
+    if (!mapReady || !mapRef.current || !selectedCampgroundId) return
+    const selected = campgroundsRef.current.find(({ id }) => id === selectedCampgroundId)
+    if (selected) easeIfHidden(mapRef.current, selected, paddingRef.current)
+  }, [mapReady, selectedCampgroundId])
 
   useEffect(() => {
     if (!mapReady || !mapRef.current || !onBoundsChange) {
@@ -587,6 +702,8 @@ export const TripMap = ({
     >
       <p id={summaryId} className="map-summary">
         {mapSummary(stops)}
+        {hasCampgrounds &&
+          ` ${campgrounds.length} ${campgrounds.length === 1 ? 'campground' : 'campgrounds'} shown.`}
       </p>
       {!routesEnabled && (
         <div className="map-route-banner">

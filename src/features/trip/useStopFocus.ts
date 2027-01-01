@@ -107,7 +107,9 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
 
   const handleStopDoubleClick = useCallback((stopId: string) => {
     setCurrentStopId(stopId)
-    
+    // A hidden row cannot be scrolled to.
+    tripFormRef.current?.closeCampgrounds?.()
+
     // Scroll the itinerary row into view
     // Use a specific selector to target the itinerary row, not the map marker
     const stopElement = document.querySelector(`.stop-item[data-stop-id="${stopId}"]`)
@@ -119,6 +121,7 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
   }, [])
 
   const handleAddStop = useCallback(() => {
+    tripFormRef.current?.closeCampgrounds?.()
     tripFormRef.current?.openAddDrawer()
   }, [])
 

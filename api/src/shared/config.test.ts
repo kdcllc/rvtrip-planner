@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getAdminEmails, getEiaApiKey, SETTING_NAMES } from './config'
+import { getAdminEmails, getEiaApiKey, getRidbApiKey, SETTING_NAMES } from './config'
 
 describe('getAdminEmails', () => {
   const saved = { ...process.env }
@@ -66,5 +66,29 @@ describe('getEiaApiKey', () => {
 
   it('does not list EIA_API_KEY among the required settings', () => {
     expect(SETTING_NAMES as readonly string[]).not.toContain('EIA_API_KEY')
+  })
+})
+
+describe('getRidbApiKey', () => {
+  const saved = { ...process.env }
+  beforeEach(() => {
+    delete process.env.RIDB_API_KEY
+  })
+  afterEach(() => {
+    process.env = { ...saved }
+  })
+
+  it.each([undefined, '', '   '])('returns null for %j', (value) => {
+    if (value !== undefined) process.env.RIDB_API_KEY = value
+    expect(getRidbApiKey()).toBeNull()
+  })
+
+  it('returns the trimmed key', () => {
+    process.env.RIDB_API_KEY = ' key '
+    expect(getRidbApiKey()).toBe('key')
+  })
+
+  it('does not list RIDB_API_KEY among the required settings', () => {
+    expect(SETTING_NAMES as readonly string[]).not.toContain('RIDB_API_KEY')
   })
 })

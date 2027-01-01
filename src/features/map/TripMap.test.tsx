@@ -42,7 +42,12 @@ vi.mock('maplibre-gl', () => {
       this.sources = this.sources.filter((source) => source !== id)
     })
     getLayer = vi.fn((id: string) => this.layers.includes(id))
-    getSource = vi.fn((id: string) => this.sources.includes(id))
+    setData = vi.fn()
+    getSource = vi.fn((id: string) =>
+      this.sources.includes(id) ? { setData: this.setData } : undefined,
+    )
+    canvas = { style: { cursor: '' } }
+    getCanvas = vi.fn(() => this.canvas)
     project = vi.fn(() => view.point)
     getContainer = vi.fn(() => ({ clientWidth: 800, clientHeight: 600 }))
     getBounds = vi.fn(() => ({ contains: () => false }))
@@ -60,7 +65,10 @@ vi.mock('maplibre-gl', () => {
     remove() {}
   }
   class LngLatBounds {
-    extend() {}
+    points: number[][] = []
+    extend(point: number[]) {
+      this.points.push(point)
+    }
   }
   return { Map, Marker, LngLatBounds, Popup: class {}, NavigationControl: class {} }
 })
@@ -297,5 +305,105 @@ describe('TripMap route banner', () => {
     expect(getByText(/Click below to enable route visualization\./)).toBeTruthy()
     fireEvent.click(getByRole('button', { name: 'Calculate Routes' }))
     expect(routes.enable).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('TripMap campgrounds', () => {
+  const campgrounds = [
+    { id: 'osm:node/1', name: 'One', lat: 10, lng: 20, source: 'osm', sources: ['osm'] },
+    { id: 'osm:node/2', name: 'Two', lat: 11, lng: 21, source: 'osm', sources: ['osm'] },
+  ] as Parameters<typeof TripMap>[0]['campgrounds']
+  const center = { lat: 5, lng: 6 }
+  type State = {
+    layers: string[]
+    sources: string[]
+    canvas: { style: { cursor: string } }
+  }
+  const state = (map: (typeof maps)[number]) => map as unknown as State
+  const layerHandler = (map: (typeof maps)[number], event: string) =>
+    map.on.mock.calls.find(([name, layer]) => name === event && layer === 'campgrounds-hit')![2]
+
+  it('adds the source with one feature per campground, and no layer with none', async () => {
+    const { map, rerender } = await renderReady({ stops: [] })
+    expect(state(map).layers).toEqual([])
+    expect(map.addSource).not.toHaveBeenCalled()
+
+    rerender(<TripMap stops={[]} campgrounds={campgrounds} />)
+    expect(map.addSource).toHaveBeenCalledTimes(1)
+    const [id, source] = map.addSource.mock.calls[0]
+    expect(id).toBe('campgrounds')
+    expect(source.data.features).toHaveLength(2)
+    expect(state(map).layers).toContain('campgrounds')
+
+    rerender(<TripMap stops={[]} campgrounds={[]} />)
+    expect(state(map).layers).toEqual([])
+    expect(state(map).sources).toEqual([])
+  })
+
+  it('reports a pin click with its id and shows a pointer on hover', async () => {
+    const onCampgroundSelect = vi.fn()
+    const { map } = await renderReady({ stops: [], campgrounds, onCampgroundSelect })
+    layerHandler(map, 'click')({ features: [{ properties: { id: 'osm:node/2' } }] })
+    expect(onCampgroundSelect).toHaveBeenCalledWith('osm:node/2')
+    layerHandler(map, 'mouseenter')()
+    expect(state(map).canvas.style.cursor).toBe('pointer')
+    layerHandler(map, 'mouseleave')()
+    expect(state(map).canvas.style.cursor).toBe('')
+  })
+
+  it('adds the layers again after a style reload drops them', async () => {
+    const { map } = await renderReady({ stops: [], campgrounds })
+    const restore = map.on.mock.calls.filter(([name]) => name === 'styledata').at(-1)![1]
+    restore()
+    expect(map.addSource).toHaveBeenCalledTimes(1)
+
+    state(map).sources = []
+    state(map).layers = []
+    restore()
+    expect(map.addSource).toHaveBeenCalledTimes(2)
+    expect(state(map).layers).toContain('campgrounds')
+  })
+
+  it('updates the data when the selection changes', async () => {
+    const { map, rerender } = await renderReady({ stops: [], campgrounds })
+    rerender(<TripMap stops={[]} campgrounds={campgrounds} selectedCampgroundId="osm:node/1" />)
+    const data = map.setData.mock.calls.at(-1)![0]
+    expect(data.features.map((f: { properties: { selected: boolean } }) => f.properties.selected)).toEqual([
+      true,
+      false,
+    ])
+  })
+
+  it('keeps fitting the campgrounds through padding and stop changes, then the stops after clearing', async () => {
+    const { map, rerender } = await renderReady({
+      stops: two,
+      padding,
+      campgrounds,
+      campgroundCenter: center,
+    })
+    const moved = { ...padding, bottom: 300 }
+    const newStops = [stop('a'), stop('b'), stop('c')]
+    map.fitBounds.mockClear()
+    rerender(
+      <TripMap stops={newStops} padding={moved} campgrounds={campgrounds} campgroundCenter={center} />,
+    )
+    expect(map.fitBounds).toHaveBeenCalled()
+    const [bounds, options] = map.fitBounds.mock.calls.at(-1)!
+    expect(bounds.points).toEqual([
+      [20, 10],
+      [21, 11],
+      [6, 5],
+    ])
+    expect(options).toEqual({ padding: moved, maxZoom: 13, duration: 0 })
+    for (const [each] of map.fitBounds.mock.calls) expect(each.points).toEqual(bounds.points)
+
+    rerender(<TripMap stops={newStops} padding={moved} campgrounds={[]} />)
+    map.fitBounds.mockClear()
+    rerender(<TripMap stops={two} padding={moved} campgrounds={[]} />)
+    expect(map.fitBounds).toHaveBeenCalledTimes(1)
+    expect(map.fitBounds.mock.calls[0][0].points).toEqual([
+      [2, 1],
+      [2, 1],
+    ])
   })
 })

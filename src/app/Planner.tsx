@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, FocusEvent } from 'react'
+import type { ComponentProps, CSSProperties, FocusEvent } from 'react'
 import './App.css'
 import { useTripFuelPricing } from '../features/trip/useTripFuelPricing'
 import { useTripTotals } from '../features/trip/useTripTotals'
@@ -25,6 +25,8 @@ import { DeleteTripModal } from '../components/common/DeleteTripModal'
 import { AdminView } from '../features/admin/AdminView'
 import { AdminTripEditor } from '../features/admin/AdminTripEditor'
 import type { TripsApi } from '../services/storage/tripStorage'
+import { CampgroundSearchProvider } from '../hooks/CampgroundSearchProvider'
+import { useCampgroundSearch } from '../hooks/useCampgroundSearch'
 import { useTripExports } from '../features/trip/useTripExports'
 
 /** Visible sheet height on mobile: handle, "Add stop" and the summary chips. */
@@ -41,6 +43,30 @@ const halfSheetMapPadding = () => ({
   bottom: window.innerHeight * SHEET_HALF_RATIO + MAP_PIN_CLEARANCE_PX,
 })
 const MOBILE_LAYOUT_STYLE = { '--sheet-peek-height': `${MOBILE_PEEK_PX}px` } as CSSProperties
+
+/** The trip map with the campground results of the surrounding provider. */
+function PlannerMap({
+  onCampgroundTap,
+  ...mapProps
+}: ComponentProps<typeof TripMap> & { onCampgroundTap: () => void }) {
+  const { campgrounds, center, selectedId, select } = useCampgroundSearch()
+  const selectCampground = useCallback(
+    (id: string) => {
+      select(id)
+      onCampgroundTap()
+    },
+    [select, onCampgroundTap],
+  )
+  return (
+    <TripMap
+      {...mapProps}
+      campgrounds={campgrounds}
+      selectedCampgroundId={selectedId}
+      campgroundCenter={center}
+      onCampgroundSelect={selectCampground}
+    />
+  )
+}
 
 type PlannerProps = {
   initialState: TripsState
@@ -270,86 +296,90 @@ export function Planner({
       ) : null}
       {/* Hidden rather than unmounted, so the planner keeps its state while Admin is open. */}
       <div style={{ display: isAdminOpen ? 'none' : 'contents' }}>
-        <div className={layoutClassName} style={isSheet ? MOBILE_LAYOUT_STYLE : undefined}>
-          <header className="app-header">
-            <PlannerHeader
-              persistence={persistence}
-              tripExports={tripExports}
-              actions={actions}
-              hasStops={currentStops.length > 0}
-              isAdmin={isAdmin}
-              notice={notice}
-              userEmail={userEmail}
-              adminEdit={adminEdit}
-              onOpenVehicleSettings={() => setShowVehicleSettings(true)}
-            />
-          </header>
+        <CampgroundSearchProvider tripId={currentTrip?.id ?? null}>
+          <div className={layoutClassName} style={isSheet ? MOBILE_LAYOUT_STYLE : undefined}>
+            <header className="app-header">
+              <PlannerHeader
+                persistence={persistence}
+                tripExports={tripExports}
+                actions={actions}
+                hasStops={currentStops.length > 0}
+                isAdmin={isAdmin}
+                notice={notice}
+                userEmail={userEmail}
+                adminEdit={adminEdit}
+                onOpenVehicleSettings={() => setShowVehicleSettings(true)}
+              />
+            </header>
 
-          {/* One element tree for both layouts, so crossing the breakpoint never remounts. */}
-          <BottomSheet
-            variant={isSheet ? 'sheet' : 'sidebar'}
-            snap={sheetSnap}
-            onSnapChange={setSheetSnap}
-            label="Trip itinerary"
-            peekContent={
-              <>
-                {isSheet ? (
-                  <button className="primary planner-peek-add" type="button" onClick={handleAddStop}>
-                    <Icon name="plus" />
-                    Add stop
-                  </button>
-                ) : null}
-                {/* Focus on a control below the peek fold brings it into view. */}
-                <div onFocus={revealFocusedControl}>
-                  <TripSummaryCard
-                    stopCount={currentStops.length}
-                    hasTrip={Boolean(currentTrip)}
-                    totals={totals}
-                    pricing={pricing}
-                    onManageVehicles={() => setShowVehicleSettings(true)}
-                    vehicleLocked={Boolean(adminEdit)}
-                  />
-                </div>
-              </>
-            }
-          >
-            <TripForm
-              ref={tripFormRef}
-              overlayContainer={overlayElement}
-              stops={currentStops}
-              onAddStop={addStop}
-              onRemoveStop={removeStop}
-              onUpdateStop={updateStop}
-              onReorderStop={reorderStops}
-              weatherByStopId={weatherByStopId}
-              weatherErrors={weatherErrors}
-              selectedStopIds={selectedStopIds}
-              onToggleStopSelection={toggleStopSelection}
-              onSelectAllStops={selectAllStops}
-              onClearStopSelection={clearStopSelection}
-              mapBounds={mapBounds}
-              currentStopId={currentStopId}
-              autoFocusStopId={preferredStopId}
-              autoFocusKey={stopDateSignature}
-              onCurrentStopChange={handleStopHover}
-              onSelectStop={handleSelectStop}
-              onPreviewStop={setPreviewStopId}
-            />
-            <VersionLabel />
-          </BottomSheet>
+            {/* One element tree for both layouts, so crossing the breakpoint never remounts. */}
+            <BottomSheet
+              variant={isSheet ? 'sheet' : 'sidebar'}
+              snap={sheetSnap}
+              onSnapChange={setSheetSnap}
+              label="Trip itinerary"
+              peekContent={
+                <>
+                  {isSheet ? (
+                    <button className="primary planner-peek-add" type="button" onClick={handleAddStop}>
+                      <Icon name="plus" />
+                      Add stop
+                    </button>
+                  ) : null}
+                  {/* Focus on a control below the peek fold brings it into view. */}
+                  <div onFocus={revealFocusedControl}>
+                    <TripSummaryCard
+                      stopCount={currentStops.length}
+                      hasTrip={Boolean(currentTrip)}
+                      totals={totals}
+                      pricing={pricing}
+                      onManageVehicles={() => setShowVehicleSettings(true)}
+                      vehicleLocked={Boolean(adminEdit)}
+                    />
+                  </div>
+                </>
+              }
+            >
+              <TripForm
+                ref={tripFormRef}
+                overlayContainer={overlayElement}
+                stops={currentStops}
+                onAddStop={addStop}
+                onRemoveStop={removeStop}
+                onUpdateStop={updateStop}
+                onReorderStop={reorderStops}
+                weatherByStopId={weatherByStopId}
+                weatherErrors={weatherErrors}
+                selectedStopIds={selectedStopIds}
+                onToggleStopSelection={toggleStopSelection}
+                onSelectAllStops={selectAllStops}
+                onClearStopSelection={clearStopSelection}
+                mapBounds={mapBounds}
+                currentStopId={currentStopId}
+                autoFocusStopId={preferredStopId}
+                autoFocusKey={stopDateSignature}
+                onCurrentStopChange={handleStopHover}
+                onSelectStop={handleSelectStop}
+                onPreviewStop={setPreviewStopId}
+                enableCampgroundSearch={!adminEdit}
+              />
+              <VersionLabel />
+            </BottomSheet>
 
-          <main className="planner-map">
-            <TripMap
-              stops={currentStops}
-              padding={isSheet ? mobileMapPadding : DESKTOP_MAP_PADDING}
-              onBoundsChange={setMapBounds}
-              onStopHover={handleStopHover}
-              onStopDoubleClick={revealStop}
-              highlightStopId={previewStopId ?? currentStopId}
-              focusRequest={mapFocusRequest}
-            />
-          </main>
-        </div>
+            <main className="planner-map">
+              <PlannerMap
+                onCampgroundTap={raiseSheet}
+                stops={currentStops}
+                padding={isSheet ? mobileMapPadding : DESKTOP_MAP_PADDING}
+                onBoundsChange={setMapBounds}
+                onStopHover={handleStopHover}
+                onStopDoubleClick={revealStop}
+                highlightStopId={previewStopId ?? currentStopId}
+                focusRequest={mapFocusRequest}
+              />
+            </main>
+          </div>
+        </CampgroundSearchProvider>
 
         {/* The stop drawer portals here, so it hides along with this planner. */}
         <div className="planner-overlays" ref={setOverlayElement} />

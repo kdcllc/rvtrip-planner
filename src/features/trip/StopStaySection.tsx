@@ -80,6 +80,9 @@ export const StopStaySection = ({
           <option value="Campendium">Campendium</option>
           <option value="Harvest Hosts">Harvest Hosts</option>
           <option value="RV Parky">RV Parky</option>
+          <option value="Recreation.gov">Recreation.gov</option>
+          <option value="SC State Parks">SC State Parks</option>
+          <option value="NC State Parks">NC State Parks</option>
           <option value="Other">Other</option>
         </select>
       </div>
