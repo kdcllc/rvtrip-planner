@@ -321,6 +321,31 @@ describe('admin trip editor', () => {
     await tick(RETRY_MAX_MS)
     expect(screen.getByRole('alert').textContent).toContain('deleted the trip you were editing')
   })
+
+  it('removes the unreadable notice when the mark clears and shows it again when re-marked', async () => {
+    const actual = await vi.importActual<typeof import('../trip/useTripsPersistence')>(
+      '../trip/useTripsPersistence'
+    )
+    let marked = true
+    vi.mocked(useTripsPersistence).mockImplementation((args) => ({
+      ...actual.useTripsPersistence(args),
+      focusedTripUnreadable: marked,
+    }))
+    await openEditor()
+    const planner = () =>
+      vi
+        .mocked(useTripsPersistence)
+        .mock.results.map((r) => r.value as ReturnType<typeof useTripsPersistence>)
+        .findLast((value) => value.tripsState.currentTripId === 't9')!
+    const rerender = () => act(() => planner().setTripsState((prev) => ({ ...prev })))
+    expect(screen.getByText(/stored copy of this trip can't be read/)).toBeTruthy()
+    marked = false
+    rerender()
+    expect(screen.queryByText(/stored copy of this trip can't be read/)).toBeNull()
+    marked = true
+    rerender()
+    expect(screen.getByText(/stored copy of this trip can't be read/)).toBeTruthy()
+  })
 })
 
 describe('planner while Admin is open', () => {

@@ -32,12 +32,20 @@ const defaultTripsApi: TripsApi = {
 
 type SaveBanner =
   | { kind: 'none' }
-  | { kind: 'waking' }
+  | { kind: 'waking'; editsKept?: boolean }
   | { kind: 'retrying' }
   | { kind: 'error'; message: string }
 
 /** 'saved' also covers "nothing pending"; 'retryable' has a retry scheduled; 'failed' does not. */
 type FlushOutcome = 'saved' | 'retryable' | 'failed' | 'session-expired'
+
+/** What a fresh list says about a trip whose save conflicted without a current copy. */
+type ReloadCheck =
+  | { kind: 'unreadable' }
+  | { kind: 'gone' }
+  | Exclude<Awaited<ReturnType<TripsApi['loadTrips']>>, { kind: 'loaded' }>
+
+const SESSION_EXPIRED_KEPT = 'Your session expired — sign in again to save. Your edits are kept.'
 
 type UseTripsPersistenceOptions = {
   initialState: TripsState
@@ -195,18 +203,31 @@ export function useTripsPersistence({
     if (!unmountedRef.current) setUnreadableIds(new Set(unreadableRef.current))
   }, [])
 
+  /** Un-marks trips a successful load no longer lists as unreadable. */
+  const unmarkReadable = useCallback((listed: string[] = []) => {
+    let changed = false
+    for (const id of [...unreadableRef.current]) {
+      if (!listed.includes(id)) changed = unreadableRef.current.delete(id)
+    }
+    if (changed && !unmountedRef.current) setUnreadableIds(new Set(unreadableRef.current))
+  }, [])
+
   /**
    * A save conflict without a current trip means deleted or unreadable; only a fresh list tells.
-   * A failed reload counts as deleted.
+   * A failed reload tells nothing, and never signs the user out.
    */
   const reloadShowsUnreadable = useCallback(
-    async (tripId: string): Promise<boolean> => {
-      const result = await api.loadTrips().catch(() => null)
-      if (result?.kind !== 'loaded' || !result.unreadableTripIds?.includes(tripId)) return false
+    async (tripId: string): Promise<ReloadCheck> => {
+      const result = await api
+        .loadTrips()
+        .catch(() => ({ kind: 'error' as const, message: 'Could not reload your trips.' }))
+      if (result.kind !== 'loaded') return result
+      unmarkReadable(result.unreadableTripIds)
+      if (!result.unreadableTripIds?.includes(tripId)) return { kind: 'gone' }
       markUnreadable(tripId)
-      return true
+      return { kind: 'unreadable' }
     },
-    [api, markUnreadable],
+    [api, markUnreadable, unmarkReadable],
   )
 
   const runFlush = useCallback(async (): Promise<FlushOutcome> => {
@@ -216,6 +237,7 @@ export function useTripsPersistence({
     }
     let retry = false
     let waking = false
+    let editsKept = false
     let retryAfterMs: number | undefined
     let hardError = ''
     const failRetry = (result: { kind: string; retryAfterSeconds?: number }) => {
@@ -284,7 +306,18 @@ export function useTripsPersistence({
         } else if (result.kind === 'conflict' && result.current === null && api.adminEdit) {
           // The owner deleted it: a remote delete, never something to "keep" and re-create.
           // Unless it is only unreadable: then the edits stay on screen.
-          if (!(await reloadShowsUnreadable(trip.id))) forgetTrip(trip.id)
+          const check = await reloadShowsUnreadable(trip.id)
+          if (check.kind === 'gone') {
+            forgetTrip(trip.id)
+          } else if (check.kind === 'session-expired') {
+            // Not signed out: that would drop the edits. Stop so no later save does it either.
+            hardError = SESSION_EXPIRED_KEPT
+            break
+          } else if (check.kind !== 'unreadable') {
+            editsKept = check.kind === 'database-waking'
+            failRetry(check)
+            break
+          }
         } else if (result.kind === 'conflict') {
           conflictsRef.current = { ...conflictsRef.current, [trip.id]: result.current }
           if (!unmountedRef.current) setConflicts(conflictsRef.current)
@@ -320,7 +353,7 @@ export function useTripsPersistence({
     setHasUnsaved(hasDirtyTrips())
     if (retry) {
       scheduleRetry(retryAfterMs)
-      setSaveBanner({ kind: waking ? 'waking' : 'retrying' })
+      setSaveBanner(waking ? { kind: 'waking', editsKept } : { kind: 'retrying' })
     } else {
       retryAttemptRef.current = 0
       setSaveBanner(hardError ? { kind: 'error', message: hardError } : { kind: 'none' })
@@ -431,15 +464,19 @@ export function useTripsPersistence({
   }, [])
 
   // Warn before leaving the page while edits or deletes are not yet confirmed saved.
+  // Checked at unload time: edits to an unreadable trip count too, though they are never saved.
   useEffect(() => {
-    if (!hasUnsaved) return
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      const unsaved =
+        pendingDeletesRef.current.size > 0 ||
+        latestStateRef.current.trips.some((trip) => savedTripsRef.current.get(trip.id) !== trip)
+      if (!unsaved) return
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [hasUnsaved])
+  }, [])
 
   const clearConflict = useCallback((tripId: string) => {
     const { [tripId]: _removed, ...rest } = conflictsRef.current
@@ -472,14 +509,25 @@ export function useTripsPersistence({
             : { ...prev, trips: [...prev.trips, current.trip] },
         )
       } else if (api.adminEdit) {
-        void reloadShowsUnreadable(tripId).then((unreadable) => {
-          if (!unreadable) forgetTrip(tripId)
+        void reloadShowsUnreadable(tripId).then((check) => {
+          if (check.kind === 'gone') forgetTrip(tripId)
+          if (check.kind === 'gone' || check.kind === 'unreadable' || unmountedRef.current) return
+          if (check.kind === 'session-expired') {
+            setSaveBanner({ kind: 'error', message: SESSION_EXPIRED_KEPT })
+            return
+          }
+          const waking = check.kind === 'database-waking'
+          setSaveBanner(waking ? { kind: 'waking', editsKept: true } : { kind: 'retrying' })
+          if (!retryTimerRef.current) {
+            const seconds = waking ? check.retryAfterSeconds : undefined
+            scheduleRetry(seconds === undefined ? undefined : seconds * 1000)
+          }
         })
       } else {
         forgetTrip(tripId)
       }
     },
-    [api, clearConflict, forgetTrip, reloadShowsUnreadable],
+    [api, clearConflict, forgetTrip, reloadShowsUnreadable, scheduleRetry],
   )
 
   const syncRunningRef = useRef(false)
@@ -543,6 +591,19 @@ export function useTripsPersistence({
           if (mode === 'manual') report('Your trips changed while syncing — press Sync again.')
           return
         }
+        // Edits held back while a trip was unreadable: the merge must neither confirm nor replace
+        // them. Collected before un-marking, so a trip that is readable again keeps them too.
+        const held = latestStateRef.current.trips
+          .filter(
+            (trip) =>
+              unreadableRef.current.has(trip.id) && savedTripsRef.current.get(trip.id) !== trip,
+          )
+          .map((trip) => ({
+            trip,
+            saved: savedTripsRef.current.get(trip.id),
+            version: versionsRef.current[trip.id],
+          }))
+        unmarkReadable(result.unreadableTripIds)
         const focusedId = latestStateRef.current.currentTripId
         if (
           focusedId !== null &&
@@ -572,6 +633,14 @@ export function useTripsPersistence({
           },
           keepFocus: api.adminEdit,
         })
+        for (const { trip, saved, version } of held) {
+          if (!saved || !merged.state.trips.some((t) => t.id === trip.id)) continue
+          merged.state.trips = merged.state.trips.map((t) => (t.id === trip.id ? trip : t))
+          // The old base version: a server copy that moved on raises a conflict on save.
+          merged.savedTrips.set(trip.id, saved)
+          merged.versions[trip.id] = version
+          merged.overwritten = merged.overwritten.filter((name) => name !== trip.name)
+        }
         if (api.adminEdit && snapshot.currentTripId !== null && merged.state.currentTripId === null) {
           setFocusRemoved(true)
         }
@@ -615,7 +684,7 @@ export function useTripsPersistence({
         if (!unmountedRef.current) setIsSyncing(false)
       }
     },
-    [api, flush, markUnreadable, needsSave, scheduleRetry],
+    [api, flush, markUnreadable, needsSave, scheduleRetry, unmarkReadable],
   )
 
   // Auto-sync when the tab regains focus. Never on mount, never from timers, and only when

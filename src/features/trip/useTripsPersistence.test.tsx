@@ -227,7 +227,7 @@ describe('open trip removed remotely', () => {
 
 describe('unreadable focused trip in admin mode', () => {
   const setupUnreadable = () => {
-    const tripsApi = {
+    const tripsApi: storage.TripsApi & Record<'loadTrips' | 'saveTrip', ReturnType<typeof vi.fn>> = {
       adminEdit: true,
       loadTrips: vi.fn().mockResolvedValue({
         kind: 'loaded',
@@ -239,8 +239,9 @@ describe('unreadable focused trip in admin mode', () => {
       deleteTrip: vi.fn(),
       saveTripSelection: vi.fn().mockResolvedValue({ kind: 'saved' }),
       importTrips: vi.fn(),
-    } satisfies storage.TripsApi
+    }
     const onSignOut = vi.fn()
+    const onSessionExpired = vi.fn()
     const initialState: TripsState = { trips: [trip('t1'), trip('t2')], currentTripId: 't1' }
     const view = renderHook(() =>
       useTripsPersistence({
@@ -248,7 +249,7 @@ describe('unreadable focused trip in admin mode', () => {
         initialVersions: { t1: 1, t2: 1 },
         savedSelection: 't1',
         onSignOut,
-        onSessionExpired: vi.fn(),
+        onSessionExpired,
         tripsApi,
       }),
     )
@@ -257,7 +258,7 @@ describe('unreadable focused trip in admin mode', () => {
       act(() =>
         hook().setTripsState((prev) => ({ ...prev, trips: [trip('t1', name), prev.trips[1]] })),
       )
-    return { hook, rename, tripsApi, onSignOut }
+    return { hook, rename, tripsApi, onSignOut, onSessionExpired }
   }
 
   const expectKept = (view: ReturnType<typeof setupUnreadable>, name: string) => {
@@ -307,13 +308,124 @@ describe('unreadable focused trip in admin mode', () => {
     expect(view.tripsApi.saveTrip).toHaveBeenCalledTimes(1)
   })
 
-  it('treats the conflict as a delete when the reload fails', async () => {
+  const unloadBlocked = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  const unknownOutcomes = [
+    ['database waking', { kind: 'database-waking' }, { kind: 'waking', editsKept: true }],
+    [
+      'session expired',
+      { kind: 'session-expired' },
+      { kind: 'error', message: 'Your session expired — sign in again to save. Your edits are kept.' },
+    ],
+    ['network error', { kind: 'error', message: 'offline' }, { kind: 'retrying' }],
+  ] as const
+
+  it.each(unknownOutcomes)(
+    'keeps the edits when the conflict reload hits %s',
+    async (_name, reload, banner) => {
+      const view = setupUnreadable()
+      view.tripsApi.loadTrips.mockResolvedValue(reload)
+      view.rename('mine')
+      await advance(SAVE_DEBOUNCE_MS)
+      expect(view.hook().saveBanner).toEqual(banner)
+      expect(view.hook().tripsState.trips.find((t) => t.id === 't1')?.name).toBe('mine')
+      expect(view.hook().focusedTripDeletedRemotely).toBe(false)
+      expect(view.hook().hasUnsaved).toBe(true)
+      expect(view.onSessionExpired).not.toHaveBeenCalled()
+      expect(unloadBlocked()).toBe(true)
+      await act(async () => void (await view.hook().flush()))
+      expect(view.tripsApi.loadTrips).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('retries a waking reload after Retry-After', async () => {
     const view = setupUnreadable()
-    view.tripsApi.loadTrips.mockRejectedValue(new Error('offline'))
+    view.tripsApi.loadTrips.mockResolvedValue({ kind: 'database-waking', retryAfterSeconds: 7 })
     view.rename('mine')
     await advance(SAVE_DEBOUNCE_MS)
-    expect(view.hook().focusedTripUnreadable).toBe(false)
+    await advance(6999)
+    expect(view.tripsApi.loadTrips).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(view.tripsApi.loadTrips).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(unknownOutcomes)(
+    'keeps the trip when "Load saved version" hits %s',
+    async (_name, reload, banner) => {
+      const view = setupUnreadable()
+      view.tripsApi.loadTrips.mockResolvedValue(reload)
+      await act(async () => view.hook().handleLoadSaved('t1'))
+      expect(view.hook().tripsState.trips.map((t) => t.id)).toEqual(['t1', 't2'])
+      expect(view.hook().focusedTripDeletedRemotely).toBe(false)
+      expect(view.hook().saveBanner).toEqual(banner)
+      expect(view.onSessionExpired).not.toHaveBeenCalled()
+    },
+  )
+
+  it('forgets the trip when the reload no longer lists it', async () => {
+    const view = setupUnreadable()
+    view.tripsApi.loadTrips.mockResolvedValue({ kind: 'loaded', trips: [], currentTripId: null })
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
     expect(view.hook().focusedTripDeletedRemotely).toBe(true)
+    expect(view.hook().tripsState.trips.map((t) => t.id)).toEqual(['t2'])
+  })
+
+  it('keeps unreadable edits unconfirmed across a sync', async () => {
+    const view = setupUnreadable()
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
+    await act(() => view.hook().syncTrips('manual'))
+    await act(() => view.hook().syncTrips('manual'))
+    expectKept(view, 'mine')
+    expect(unloadBlocked()).toBe(true)
+  })
+
+  it('saves the held edits on their old version once a sync finds the trip readable', async () => {
+    const view = setupUnreadable()
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
+    await act(() => view.hook().syncTrips('manual'))
+    view.tripsApi.loadTrips.mockResolvedValue({
+      kind: 'loaded',
+      trips: [
+        { trip: trip('t1', 'server'), version: 2 },
+        { trip: trip('t2'), version: 1 },
+      ],
+      currentTripId: null,
+    })
+    const current = { trip: trip('t1', 'server'), version: 2 }
+    view.tripsApi.saveTrip.mockResolvedValue({ kind: 'conflict', current })
+    await act(() => view.hook().syncTrips('manual'))
+    expect(view.hook().syncMessage).toMatch(/^Synced at/)
+    await advance(SAVE_DEBOUNCE_MS)
+    expect(view.tripsApi.saveTrip).toHaveBeenLastCalledWith(trip('t1', 'mine'), 1)
+    expect(view.hook().tripsState.trips.find((t) => t.id === 't1')?.name).toBe('mine')
+    expect(view.hook().conflicts).toEqual({ t1: current })
+    expect(unloadBlocked()).toBe(true)
+  })
+
+  it('warns on unload for unreadable edits and clears the mark after a clean reload', async () => {
+    const view = setupUnreadable()
+    expect(unloadBlocked()).toBe(false)
+    view.rename('mine')
+    await advance(SAVE_DEBOUNCE_MS)
+    expectKept(view, 'mine')
+    expect(unloadBlocked()).toBe(true)
+    view.tripsApi.loadTrips.mockResolvedValue({
+      kind: 'loaded',
+      trips: [
+        { trip: trip('t1', 'server'), version: 2 },
+        { trip: trip('t2'), version: 1 },
+      ],
+      currentTripId: null,
+    })
+    await act(() => view.hook().syncTrips('manual'))
+    expect(view.hook().focusedTripUnreadable).toBe(false)
   })
 })
 

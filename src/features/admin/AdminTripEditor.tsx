@@ -13,7 +13,7 @@ type PlannerArgs = {
     owner: TripOwner
     onExit: () => void
     onTripDeleted: () => void
-    onTripUnreadable: () => void
+    onTripUnreadable: (unreadable: boolean) => void
   }
 }
 
@@ -91,7 +91,7 @@ export function AdminTripEditor({
             onExit: () => onExit(),
             onTripDeleted: () =>
               onExit(`${owner.email} deleted the trip you were editing. Returned to the trips list.`),
-            onTripUnreadable: () => setUnreadable(true),
+            onTripUnreadable: setUnreadable,
           },
         })}
       </>
