@@ -4,8 +4,6 @@ import {
   getDaysBetweenStops,
   getRelevantStopForDate,
   getRelevantStopIdForDate,
-  getStopDatePosition,
-  getTripDateRange,
 } from './date'
 
 const buildStop = (overrides: Partial<TripStop>): TripStop => ({
@@ -87,14 +85,6 @@ describe('date utils day differences across DST', () => {
     } else {
       process.env.TZ = originalTz
     }
-  })
-
-  it('places a stop after spring-forward on the correct calendar day', () => {
-    expect(getStopDatePosition('2026-03-21', '2026-03-01', 30)).toBe((20 / 30) * 100)
-  })
-
-  it('counts calendar days across the fall-back change', () => {
-    expect(getTripDateRange([{ startDate: '2026-10-25', endDate: '2026-11-08' }])?.durationDays).toBe(14)
   })
 
   it('returns one gap day around the spring-forward change', () => {

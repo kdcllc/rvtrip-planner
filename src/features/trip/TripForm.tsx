@@ -5,16 +5,16 @@ import {
   useId,
   useImperativeHandle,
   useRef,
-  useState,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../components/common/Icon'
 import { MEDIA } from '../../config/layout'
+import { useLocalStorage } from '../../hooks/useLocalStorage'
 import type { StopForecast } from '../../domain/weather/types'
 import type { TripStop } from '../../domain/trip/types'
 import { StopDrawer } from './StopDrawer'
 import type { MapBounds } from '../../services/campsiteSearch'
-import { TripTimeline } from './TripTimeline'
+import { TripStays } from './TripStays'
 import { StopCard } from './StopCard'
 import { StopsSelectionBar } from './StopsSelectionBar'
 import { useStopDrawer } from './useStopDrawer'
@@ -92,8 +92,8 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
   overlayContainer,
 }: TripFormProps, ref) {
   const listRef = useRef<HTMLDivElement>(null)
-  const [isTimelineOpen, setIsTimelineOpen] = useState(false)
-  const timelineId = useId()
+  const [isStaysOpen, setIsStaysOpen] = useLocalStorage('rvtrip.staysOpen', true)
+  const staysId = useId()
 
   const {
     drawerState,
@@ -134,8 +134,8 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
     return () => window.cancelAnimationFrame(frame)
   }, [autoFocusKey, autoFocusStopId])
 
-  // Timeline bar click: scroll the row's container only, so the page never jumps
-  const handleTimelineStopClick = (stopId: string) => {
+  // Stays row click: scroll the row's container only, so the page never jumps
+  const handleStayClick = (stopId: string) => {
     const row = findStopRow(listRef.current, stopId)
     const scroller = row ? findScroller(row) : null
     if (row && typeof scroller?.scrollTo === 'function') {
@@ -147,16 +147,6 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
     }
     onCurrentStopChange?.(stopId)
     onSelectStop?.(stopId)
-  }
-
-  // Timeline Details button: bring the stop's row into view
-  const handleTimelineStopDetails = (stopId: string) => {
-    findStopRow(listRef.current, stopId)?.scrollIntoView({
-      behavior: scrollBehavior(),
-      block: 'nearest',
-      inline: 'center',
-    })
-    onCurrentStopChange?.(stopId)
   }
 
   const drawer = (
@@ -238,27 +228,26 @@ export const TripForm = forwardRef<TripFormRef, TripFormProps>(function TripForm
       </div>
 
       {stops.length > 0 && (
-        <div className="stop-timeline-section">
+        <div className="stop-stays-section">
           <button
-            className="ghost stop-timeline-toggle"
+            className="ghost stop-stays-toggle"
             type="button"
-            aria-expanded={isTimelineOpen}
-            aria-controls={timelineId}
-            onClick={() => setIsTimelineOpen((open) => !open)}
+            aria-expanded={isStaysOpen}
+            aria-controls={staysId}
+            onClick={() => setIsStaysOpen((open) => !open)}
           >
-            Timeline
-            <Icon name={isTimelineOpen ? 'chevron-up' : 'chevron-down'} size={16} />
+            Stays
+            <Icon name={isStaysOpen ? 'chevron-up' : 'chevron-down'} size={16} />
           </button>
-          <div id={timelineId} hidden={!isTimelineOpen}>
-            {isTimelineOpen ? (
+          <div id={staysId} hidden={!isStaysOpen}>
+            {isStaysOpen ? (
               <>
-                {stops.filter((stop) => stop.startDate && stop.endDate).length < 2 ? (
-                  <p className="muted">Add dates to at least two stops to see the timeline.</p>
+                {!stops.some((stop) => stop.startDate && stop.endDate) ? (
+                  <p className="muted">Add dates to your stops to see where you stay.</p>
                 ) : null}
-                <TripTimeline
+                <TripStays
                   stops={stops}
-                  onStopClick={handleTimelineStopClick}
-                  onStopDetails={handleTimelineStopDetails}
+                  onStopClick={handleStayClick}
                   onStopPreview={onPreviewStop}
                   currentStopId={currentStopId ?? null}
                 />

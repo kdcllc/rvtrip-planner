@@ -176,6 +176,8 @@ At the same moment the orchestrator saves `git rev-parse HEAD` to
 | `maplibre-tile-sources` | Supporting | Choosing GeoJSON vs vector/raster tile sources for MapLibre GL JS map data (`maplibre/maplibre-agent-skills`) |
 | `maplibre-cartography` | Supporting | MapLibre layer ordering, label/symbol legibility and route styling (`maplibre/maplibre-agent-skills`) |
 | `vercel-react-view-transitions` | Supporting | React View Transition API for animated view and state changes (`vercel-labs/agent-skills`) |
+| `ui-ux-pro-max` | Supporting | UI/UX design intelligence (layout, responsive, typography, color, interaction, design-system and stack-specific UI rules); mandatory for any UX work (`nextlevelbuilder/ui-ux-pro-max-skill`) |
+| `software-design` | Supporting | Design gates (lint, types, architecture/dependency rules, layout, dead code) and their ratchet; fix a failing gate or review an architecture change (`kdcllc/skills`) |
 
 > Every kit skill (`goal-criteria`, `task-criteria`, `qa-criteria`, `test-ladder`, `dispatch-budget`, `align-docs`,
 > `ship-pr`, `auto-loop`, and `feature`, `research` and `memory-capture` too) sets
@@ -1091,6 +1093,13 @@ _loop/{loop.sh,loop.cmd,breaker.sh,PROMPT.md}  # Headless loop driver (if enable
 .claude/skills/azure-validate/SKILL.md               # Pre-deploy IaC validation
 .claude/skills/azure-deploy/SKILL.md                 # azd deployment execution
 .claude/skills/github-actions-templates/SKILL.md     # CI workflow patterns
+.claude/skills/ui-ux-pro-max/SKILL.md                # UI/UX design intelligence (all UX work)
+.claude/skills/vercel-react-view-transitions/SKILL.md # View Transition animations
+.claude/skills/maplibre-cartography/SKILL.md         # Map styling + legibility
+.claude/skills/maplibre-tile-sources/SKILL.md        # Map data source choice
+.claude/skills/azure-sql-database/SKILL.md           # Azure SQL for api/ + db/
+.claude/skills/documentation-writer/SKILL.md         # Docs phase authoring
+.claude/skills/software-design/SKILL.md              # Design gates + architecture review
 ```
 
 On Codex-only installs, which ship no kit skills tree, the `skills/` branch above is absent, including the feature skill's `templates/progress.md` and `reference/resume.md` named on the `progress.md` line; write and resume `progress.md` per § Workflow State Tracking.
@@ -1111,6 +1120,8 @@ Scoped-rule delivery to subagents varies by harness; in a Claude Code field obse
 | `.claude/skills/vercel-react-best-practices/SKILL.md` | React 19 performance and pattern rules | Frontend layer tasks |
 | `.claude/skills/vitest/SKILL.md` | Vitest authoring and mocking conventions | Every test package |
 | `.claude/skills/test-ladder/SKILL.md` | Rung 1–3 test discipline | Every implement/test package |
+| `.claude/skills/ui-ux-pro-max/SKILL.md` | UI/UX design rules (layout, responsive, typography, color, interaction) | Any task with a user-visible UI change |
+| `.claude/skills/web-design-guidelines/SKILL.md` + `.claude/skills/accessibility/SKILL.md` | Web Interface Guidelines and WCAG 2.2 review | Any task with a user-visible UI change, and every UI QA review |
 
 ### Quality Checks
 

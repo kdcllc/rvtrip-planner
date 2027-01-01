@@ -33,6 +33,7 @@ export const TripStopSchema = z.object({
   status: TripStopStatusSchema.optional(),
   manualEntry: z.boolean().optional(),
   distanceFromPreviousMeters: z.number().optional(),
+  durationFromPreviousSeconds: z.number().nonnegative().optional(),
   estimatedFuelCost: z.number().optional(),
   // Reservation fields
   reservationStatus: ReservationStatusSchema.optional(),

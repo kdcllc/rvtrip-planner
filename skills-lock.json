@@ -1,20 +1,22 @@
 {
   "skills": {
     "accessibility": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "computedHash": "c668809f5df57feb87cc06f1bc37fb340d1d92e26bacb6edbeab9258d22e76a5",
       "skillPath": "skills/accessibility/SKILL.md",
       "source": "addyosmani/web-quality-skills",
       "sourceType": "github"
     },
     "agent-kit": {
-      "commit": "08625c56d2a028bf2a154ed3c4c4cda1b22fc01a",
-      "computedHash": "1c08fe8521cc3b65c95d29fd3a68d0cd4dce60a6f3b4d623c62320c39aa78483",
+      "commit": "3ac4228b3567b264e974bf282a15f0c0d5a9d22a",
+      "computedHash": "8d0e13463159abbefcbd04bd3461f697d0cee4b1610f8043cef4d06a42346124",
       "skillPath": "skills/agent-kit/SKILL.md",
       "source": "kdcllc/skills",
       "sourceType": "github"
     },
     "azure-deploy": {
-      "computedHash": "86de00fbc4bb1eb353f39f7592a2830f98969cd591cc5b8c193faba680ea7aec",
+      "commit": "e64f40c83efc03501dd1d264bc6d8a5df3eff10f",
+      "computedHash": "e3f8ca97e26f4dda0713a68ace0c7206f11d8093e0e09d7d75f4aea9847d29dd",
       "skillPath": "skills/azure-deploy/SKILL.md",
       "source": "microsoft/azure-skills",
       "sourceType": "github"
@@ -27,19 +29,22 @@
       "sourceType": "github"
     },
     "azure-validate": {
-      "computedHash": "4a57e68a1f6ed6cd6c5dced0dbf0a0a448cadf7a7249a998f8f2eae92399ea59",
+      "commit": "e64f40c83efc03501dd1d264bc6d8a5df3eff10f",
+      "computedHash": "0cb906621911266d762ba55f897cf64e0ea08c4369e7d919faf3a62da84bf6c5",
       "skillPath": "skills/azure-validate/SKILL.md",
       "source": "microsoft/azure-skills",
       "sourceType": "github"
     },
     "documentation-writer": {
+      "commit": "a76e5d427864407dd014a49602153da65083da3e",
       "computedHash": "b2de0a266264b7a994d9bf1b771d3b35ab3780d16ccd658ffceb2936d3df1db6",
       "skillPath": "skills/documentation-writer/SKILL.md",
       "source": "github/awesome-copilot",
       "sourceType": "github"
     },
     "github-actions-templates": {
-      "computedHash": "a64693f40a4fbc1177efeb42b5f2a406c74d68bb40488a5bcaafd1537bbd0225",
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "3f572fc61fbe7f75e7b943e1a7c1453575675d3e2c924a3b53134a73dc81dda4",
       "skillPath": "plugins/cicd-automation/skills/github-actions-templates/SKILL.md",
       "source": "wshobson/agents",
       "sourceType": "github"
@@ -66,20 +71,22 @@
       "sourceType": "github"
     },
     "typescript-advanced-types": {
-      "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24",
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "b5d0037172e60e7a98f18d6689e0059f247e46fc8e3f75333f5dee1042eb6b81",
       "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
       "source": "wshobson/agents",
       "sourceType": "github"
     },
     "ui-ux-pro-max": {
-      "commit": "8db36338810d0942567b97ce439affd1619fcf31",
-      "computedHash": "f583fab0f9bfd86aad1baede1c4f6719d70d0b007398b5cbbd2a75936ffcecd1",
+      "commit": "c5bf3c9af7498dd38ffc0cf74b3c244208d42ea6",
+      "computedHash": "c0ef2d65d90faebbd6e7a6b2a3a0345f88c514d0e457f055dcafe3b90755c89c",
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "computedHash": "",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
       "skillPath": "skills/react-best-practices/SKILL.md",
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
@@ -92,13 +99,15 @@
       "sourceType": "github"
     },
     "vitest": {
-      "computedHash": "f9125ac2bc936894e78858037d05ba83d5b211dfa90a6717a3f710586d963a18",
+      "commit": "ede3e3c9619ba541bad4dd722d5d00cb492e8dff",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
       "skillPath": "skills/vitest/SKILL.md",
       "source": "antfu/skills",
       "sourceType": "github"
     },
     "web-design-guidelines": {
-      "computedHash": "",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"

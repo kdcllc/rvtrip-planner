@@ -33,10 +33,12 @@ const fetchDistanceBetweenStops = async (
   }
 }
 
-/**
- * Calculate and update distances for all consecutive stop pairs in a trip
- * Returns updated stops with distanceFromPreviousMeters populated
- */
+/** Parses a provider duration such as "3600s"; undefined when absent or unparseable. */
+const parseDurationSeconds = (duration?: string): number | undefined => {
+  const match = duration?.match(/^(\d+(?:\.\d+)?)s$/)
+  return match ? Number(match[1]) : undefined
+}
+
 /**
  * Process promises in batches with delay between batches
  * to avoid overwhelming free public APIs
@@ -62,6 +64,11 @@ const processBatches = async <T>(
   return results
 }
 
+/**
+ * Calculate and update distances for all consecutive stop pairs in a trip
+ * Returns updated stops with distanceFromPreviousMeters and
+ * durationFromPreviousSeconds populated
+ */
 export const calculateTripDistances = async (
   stops: TripStop[]
 ): Promise<TripStop[]> => {
@@ -106,6 +113,7 @@ export const calculateTripDistances = async (
         updatedStops[stopIndex] = {
           ...updatedStops[stopIndex],
           distanceFromPreviousMeters: result.distanceMeters,
+          durationFromPreviousSeconds: parseDurationSeconds(result.duration),
         }
       }
     }

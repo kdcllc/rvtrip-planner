@@ -405,3 +405,59 @@ describe('PlannerHeader theme control', () => {
     expect(toggleTheme).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('PlannerHeader live regions', () => {
+  const renderStrip = (exportsState: object) => {
+    const persistence = {
+      tripsState: initialState,
+      hasUnsaved: false,
+      isSyncing: true,
+      syncMessage: 'synced',
+      signOutPrompt: null,
+      saveBanner: { kind: 'waking', editsKept: true },
+      conflicts: {},
+    }
+    return render(
+      <PlannerHeader
+        persistence={persistence as never}
+        tripExports={exportsState as never}
+        actions={{} as never}
+        hasStops={false}
+        isAdmin={false}
+        notice=""
+        userEmail={null}
+        onOpenVehicleSettings={vi.fn()}
+      />,
+    )
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('gives each mobile message one live role, none nested', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const { container } = renderStrip({
+      isExportingPdf: true,
+      importStatus: 'imported',
+      printStatus: 'printed',
+      importError: 'bad import',
+      printError: 'bad print',
+    })
+    for (const text of ['Syncing…', 'Generating PDF...', 'imported', 'printed']) {
+      expect(screen.getByText(text)).toHaveAttribute('role', 'status')
+    }
+    for (const text of ['bad import', 'bad print']) {
+      expect(screen.getByText(text)).toHaveAttribute('role', 'alert')
+    }
+    expect(screen.getByText('Database is waking up — your edits are kept. Retrying…')).toBeTruthy()
+    expect(container.querySelector('.app-bar-save-state')).not.toHaveAttribute('aria-live')
+    expect(container.querySelector('[aria-live]')).toBeNull()
+    expect(
+      container.querySelectorAll('[role=status] [role=status], [role=status] [role=alert], [role=alert] [role=status]'),
+    ).toHaveLength(0)
+  })
+})

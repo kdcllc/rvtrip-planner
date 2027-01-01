@@ -37,6 +37,7 @@ Apply the criteria in `.claude/skills/qa-criteria/SKILL.md`.
 - **SPA UI**: screenshots of the affected views from a running `npm run dev` server (trip form, TripTimeline, StopDrawer, MapLibre TripMap, WeatherPanel), browser console output, network log.
 - **External API integrations**: the exact request issued and the response handled for routing (OSRM/OpenRouteService incl. the fallback chain), geocoding (Photon/Nominatim), weather (NOAA `api.weather.gov` + Open-Meteo), and gas prices (fueleconomy.gov); plus the error/fallback path, not only the happy path.
 - **Export artifacts**: the generated PDF, `.ics`, or trip `.json` file, inspected — and for JSON, the import round-trip.
+- **UX review** (every goal with a UI change): judge the 1280 px and 360 px screenshots against `ui-ux-pro-max` (layout, responsive, typography, color, interaction), `web-design-guidelines` and `accessibility` (WCAG 2.2, keyboard, focus, contrast); cite the rule for each finding.
 - SPA UI (trip form, timeline, MapLibre map, weather panel) - browser screenshot of the running `npm run dev` server; external API integrations (OSRM/OpenRouteService routing, Photon/Nominatim geocoding, NOAA + Open-Meteo weather, fueleconomy.gov gas prices) - captured request/response or mocked fixture output; export artifacts (PDF via printTripPdf, iCal via ical-generator, trip JSON export/import) - the generated file inspected.
 
 ## Auto-fail triggers

@@ -5,7 +5,7 @@ import { HardcodedGasPriceAdapter } from './hardcodedGasPriceAdapter'
 /**
  * Gas price service with adapter pattern
  * Tries free API first, falls back to hardcoded mapping
- * Caches results per state per day
+ * Caches primary API successes per state per day
  */
 class GasPriceService {
   private primaryAdapter = new FreeGasPriceAdapter()
@@ -29,7 +29,6 @@ class GasPriceService {
         pricePerGallon: cached.pricePerGallon,
         source: cached.source,
         fetchedAt: cached.fetchedAt,
-        error: cached.error,
       }
     }
 
@@ -42,9 +41,8 @@ class GasPriceService {
       return primaryResult
     }
 
-    // Fallback to hardcoded adapter
+    // Fallback to hardcoded adapter; not cached, so the next call retries the primary
     const fallbackResult = await this.fallbackAdapter.getPriceForState(state)
-    this.cacheResult(cacheKey, fallbackResult)
 
     // If fallback also failed, note both sources
     if (fallbackResult.error) {

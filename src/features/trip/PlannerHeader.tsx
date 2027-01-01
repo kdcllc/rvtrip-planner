@@ -32,7 +32,9 @@ export function SaveBanner({ persistence }: Pick<PlannerHeaderProps, 'persistenc
     <>
       {saveBanner.kind === 'waking' ? (
         <span className="import-status" role="status">
-          Saving… the database is waking up, retrying automatically.
+          {saveBanner.editsKept
+            ? 'Database is waking up — your edits are kept. Retrying…'
+            : 'Saving… the database is waking up, retrying automatically.'}
         </span>
       ) : null}
       {saveBanner.kind === 'retrying' ? (
@@ -229,7 +231,7 @@ export function PlannerHeader({
         )}
         <div className="app-bar-actions" ref={actionsRef}>
           {mobileState ? (
-            <span className="app-bar-save-state" aria-live="polite" title={mobileState.text}>
+            <span className="app-bar-save-state" title={mobileState.text}>
               <Icon name={mobileState.ok ? 'check' : 'alert'} />
               <span className="app-bar-sr-only">{mobileState.text}</span>
             </span>
@@ -286,7 +288,7 @@ export function PlannerHeader({
           </button>
         </div>
       ) : null}
-      <div className="app-bar-below" aria-live="polite">
+      <div className="app-bar-below">
         {signOutPrompt ? (
           <div
             className="signout-prompt"
@@ -320,15 +322,15 @@ export function PlannerHeader({
             </button>
           </div>
         ) : null}
-        {isMobile && isSyncing ? <span className="import-status">Syncing…</span> : null}
+        {isMobile && isSyncing ? <span className="import-status" role="status">Syncing…</span> : null}
         {syncMessage ? <span className="import-status" role="status">{syncMessage}</span> : null}
         {notice ? <span className="import-status" role="status">{notice}</span> : null}
         <SaveBanner persistence={persistence} />
-        {isExportingPdf ? <span className="import-status">Generating PDF...</span> : null}
-        {importStatus ? <span className="import-status">{importStatus}</span> : null}
-        {importError ? <span className="import-error">{importError}</span> : null}
-        {printStatus ? <span className="import-status">{printStatus}</span> : null}
-        {printError ? <span className="import-error">{printError}</span> : null}
+        {isExportingPdf ? <span className="import-status" role="status">Generating PDF...</span> : null}
+        {importStatus ? <span className="import-status" role="status">{importStatus}</span> : null}
+        {importError ? <span className="import-error" role="alert">{importError}</span> : null}
+        {printStatus ? <span className="import-status" role="status">{printStatus}</span> : null}
+        {printError ? <span className="import-error" role="alert">{printError}</span> : null}
       </div>
     </>
   )

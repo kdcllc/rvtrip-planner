@@ -61,6 +61,23 @@ describe('calculateTripDistances', () => {
     expect(stops[2]).not.toHaveProperty('distanceFromPreviousMeters')
   })
 
+  it('stores the route duration in seconds with the distance', async () => {
+    computeRoute.mockResolvedValue({ distanceMeters: 5, duration: '9600s' })
+    const result = await run([stop('a', 1), stop('b', 2)])
+    expect(result[1].durationFromPreviousSeconds).toBe(9600)
+  })
+
+  it.each(['soon', '', undefined])(
+    'drops an old duration when the route duration is %j',
+    async (duration) => {
+      computeRoute.mockResolvedValue({ distanceMeters: 5, duration })
+      const stale = { ...stop('b', 2), durationFromPreviousSeconds: 111 }
+      const result = await run([stop('a', 1), stale])
+      expect(result[1].distanceFromPreviousMeters).toBe(5)
+      expect(result[1]).toHaveProperty('durationFromPreviousSeconds', undefined)
+    },
+  )
+
   it('keeps the other distances when one route fails', async () => {
     computeRoute.mockRejectedValueOnce(new Error('no route'))
     const result = await run([stop('a', 1), stop('b', 2), stop('c', 3)])

@@ -28,18 +28,27 @@ const previousPoints = (stops: TripStop[]) => {
   )
 }
 
-/** Blanks the distance of every stop whose previous located stop changed. */
+/** Blanks the measurements of the leg ending at a stop. */
+const clearLegMetrics = (stop: TripStop): TripStop => ({
+  ...stop,
+  distanceFromPreviousMeters: undefined,
+  durationFromPreviousSeconds: undefined,
+})
+
+/** Blanks the leg measurements of every stop whose previous located stop changed. */
 const clearChangedLegs = (before: TripStop[], after: TripStop[]) => {
   const old = previousPoints(before)
   const current = previousPoints(after)
   return after.map((s) =>
-    s.distanceFromPreviousMeters != null && old.has(s.id) && old.get(s.id) !== current.get(s.id)
-      ? { ...s, distanceFromPreviousMeters: undefined }
+    (s.distanceFromPreviousMeters != null || s.durationFromPreviousSeconds != null) &&
+    old.has(s.id) &&
+    old.get(s.id) !== current.get(s.id)
+      ? clearLegMetrics(s)
       : s,
   )
 }
 
-/** Applies an edit; a moved stop loses the distances of the legs on both sides of it. */
+/** Applies an edit; a moved stop loses the measurements of the legs on both sides of it. */
 const applyStopUpdate = (stops: TripStop[], stopId: string, updates: Partial<TripStop>) => {
   const index = stops.findIndex((s) => s.id === stopId)
   if (index === -1) return stops
@@ -53,10 +62,10 @@ const applyStopUpdate = (stops: TripStop[], stopId: string, updates: Partial<Tri
   if (!hasMoved(stops[index], next[index])) {
     return joinsRoute ? clearChangedLegs(stops, next) : next
   }
-  next[index] = { ...next[index], distanceFromPreviousMeters: undefined }
+  next[index] = clearLegMetrics(next[index])
   const following = next.findIndex((s, i) => i > index && s.location)
   if (following !== -1) {
-    next[following] = { ...next[following], distanceFromPreviousMeters: undefined }
+    next[following] = clearLegMetrics(next[following])
   }
   return next
 }
@@ -390,24 +399,30 @@ export function useStopEditing({
           )
           if (tripIndex === -1) return prev
 
-          // Stops may have changed while measuring: take only distances whose leg is unchanged.
+          // Stops may have changed while measuring: take only measurements whose leg is unchanged.
           const measuredLegs = legKeys(currentStops)
           const currentLegs = legKeys(prev.trips[tripIndex].stops)
-          const measured = new Map(updatedStops.map((s) => [s.id, s.distanceFromPreviousMeters]))
+          const measured = new Map(updatedStops.map((s) => [s.id, s]))
           let changed = false
           const stops = prev.trips[tripIndex].stops.map((stop) => {
-            const distance = measured.get(stop.id)
+            const { distanceFromPreviousMeters: distance, durationFromPreviousSeconds: duration } =
+              measured.get(stop.id) ?? {}
             const leg = currentLegs.get(stop.id)
             if (
               distance == null ||
-              distance === stop.distanceFromPreviousMeters ||
+              (distance === stop.distanceFromPreviousMeters &&
+                duration === stop.durationFromPreviousSeconds) ||
               !leg ||
               leg !== measuredLegs.get(stop.id)
             ) {
               return stop
             }
             changed = true
-            return { ...stop, distanceFromPreviousMeters: distance }
+            return {
+              ...stop,
+              distanceFromPreviousMeters: distance,
+              durationFromPreviousSeconds: duration,
+            }
           })
           if (!changed) return prev
 

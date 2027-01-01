@@ -146,7 +146,7 @@
 }
 
 .stop-details-toggle,
-.stop-timeline-toggle,
+.stop-stays-toggle,
 .stop-add {
   display: inline-flex;
   align-items: center;
@@ -181,11 +181,11 @@
   min-height: 44px;
 }
 
-.stop-timeline-section {
+.stop-stays-section {
   flex: 0 0 auto;
 }
 
-.stop-timeline-toggle {
+.stop-stays-toggle {
   width: 100%;
   min-height: 44px;
   margin-bottom: var(--space-2);
@@ -193,7 +193,7 @@
 
 .stop-card :focus-visible,
 .stop-add:focus-visible,
-.stop-timeline-toggle:focus-visible {
+.stop-stays-toggle:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }

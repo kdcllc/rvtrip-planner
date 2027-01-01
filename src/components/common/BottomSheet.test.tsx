@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BottomSheet } from './BottomSheet'
+import { MEDIA } from '../../config/layout'
 import type { BottomSheetProps, SheetSnap } from '../../features/trip/layoutTypes'
 
 afterEach(cleanup)
@@ -105,12 +106,18 @@ describe('BottomSheet sheet variant', () => {
     expect(scroller.scrollTop).toBe(0)
   })
 
-  // jsdom window.innerHeight is 768: visible heights are 120 / 384 / 712.
+  // jsdom window.innerHeight is 768: visible heights are 120 / 461 / 712.
   it('snaps to the nearest snap after a slow drag, ignoring the trailing click', () => {
     render(<Harness />)
     drag(100, 2000) // 120 + 500 = 620, nearest is full
     expectSnap('full')
     drag(900, 2000) // 712 - 300 = 412, nearest is half
+    expectSnap('half')
+  })
+
+  it('measures half as 60% of the viewport', () => {
+    render(<Harness initial="full" />)
+    drag(742, 2000) // 712 - 142 = 570: nearer 461 (60%) than 712; at 50% (384) it stays full
     expectSnap('half')
   })
 
@@ -137,6 +144,14 @@ describe('BottomSheet sheet variant', () => {
     fireEvent.pointerCancel(handle(), { pointerId: 1 })
     expect(sheet.style.getPropertyValue('--sheet-drag')).toBe('')
     expectSnap('peek')
+  })
+})
+
+describe('MEDIA.sheet', () => {
+  it('matches narrow screens except short landscape', () => {
+    expect(MEDIA.sheet).toBe(
+      '(max-width: 768px) and (orientation: portrait), (max-width: 768px) and (min-height: 501px)',
+    )
   })
 })
 

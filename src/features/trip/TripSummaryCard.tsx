@@ -16,12 +16,15 @@ type TripSummaryCardProps = {
   vehicleLocked?: boolean
 }
 
-function Chip({ icon, value, label }: { icon: IconName; value: string | number; label: string }) {
+type ChipProps = { icon: IconName; value: string | number; label: string; note?: string }
+
+function Chip({ icon, value, label, note }: ChipProps) {
   return (
     <div className="trip-summary-chip">
       <Icon name={icon} size={16} />
       <strong>{value}</strong>
       <span>{label}</span>
+      {note && <span>{note}</span>}
     </div>
   )
 }
@@ -53,7 +56,13 @@ export function TripSummaryCard({
     tripFuelDelta,
     formatDeltaCurrency,
   } = totals
-  const { garage, selectedTripVehicleId, setTripVehicle, fuelPriceBasisLabel } = pricing
+  const {
+    garage,
+    selectedTripVehicleId,
+    setTripVehicle,
+    fuelPriceBasisLabel,
+    usesDefaultFuelPrice,
+  } = pricing
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
   return (
@@ -71,6 +80,12 @@ export function TripSummaryCard({
             tripTotalFuelCost > 0 ? `$${tripTotalFuelCost.toFixed(2)}` : 'Data not available'
           }
           label="Estimated Fuel Cost"
+          // Locked costs are the owner's saved ones, so today's default price did not make them.
+          note={
+            !vehicleLocked && tripTotalFuelCost > 0 && usesDefaultFuelPrice
+              ? 'Estimated with a default price'
+              : undefined
+          }
         />
       </div>
       {hasTrip && (

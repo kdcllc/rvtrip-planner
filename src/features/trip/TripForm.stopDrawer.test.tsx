@@ -153,7 +153,7 @@ describe('TripForm stop card and drawer controls', () => {
         status: 'idle',
       } as TripStop,
     ])
-    expect(screen.getByText('Dates not set')).toBeInTheDocument()
+    expect(within(document.querySelector('.stop-item') as HTMLElement).getByText('Dates not set')).toBeInTheDocument()
   })
 
   it('toggles the manual-entry control text and exposes the starting-point checkbox by label', async () => {

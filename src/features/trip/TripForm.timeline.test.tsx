@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TripStop } from '../../domain/trip/types'
-import { formatDateRange } from '../../domain/trip/date'
 
 vi.mock('../../services/geocoding/geocodingService', () => ({
   geocodeAddress: vi.fn(),
@@ -35,10 +34,24 @@ const stopA = makeStop('a', 'Alpha Camp', '2026-06-01', '2026-06-05')
 const stopB = makeStop('b', 'Bravo Park', '2026-06-05', '2026-06-07')
 const stops = [stopA, stopB]
 
-const barName = (stop: TripStop, nights: string) =>
-  `${stop.label}, ${formatDateRange(stop.startDate, stop.endDate)}, ${nights}`
+const rowName = (stop: TripStop) => new RegExp(`nights? ?${stop.label}`)
 
-const renderForm = (currentStopId: string | null = null) => {
+const mountForm = (list: TripStop[] = stops) =>
+  render(
+    <TripForm
+      stops={list}
+      onAddStop={vi.fn()}
+      onRemoveStop={vi.fn()}
+      onUpdateStop={vi.fn()}
+      onReorderStop={vi.fn()}
+      selectedStopIds={new Set()}
+      onToggleStopSelection={vi.fn()}
+      onSelectAllStops={vi.fn()}
+      onClearStopSelection={vi.fn()}
+    />
+  )
+
+const renderForm = () => {
   const onSelectStop = vi.fn()
   const onCurrentStopChange = vi.fn()
   render(
@@ -52,12 +65,10 @@ const renderForm = (currentStopId: string | null = null) => {
       onToggleStopSelection={vi.fn()}
       onSelectAllStops={vi.fn()}
       onClearStopSelection={vi.fn()}
-      currentStopId={currentStopId}
       onCurrentStopChange={onCurrentStopChange}
       onSelectStop={onSelectStop}
     />
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
   return { onSelectStop, onCurrentStopChange }
 }
 
@@ -71,6 +82,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
   if (originalScrollIntoView) {
     Element.prototype.scrollIntoView = originalScrollIntoView
   } else {
@@ -80,36 +93,26 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('TripForm timeline wiring', () => {
-  it('keeps the timeline collapsed until the Timeline button is pressed', () => {
-    render(
-      <TripForm
-        stops={stops}
-        onAddStop={vi.fn()}
-        onRemoveStop={vi.fn()}
-        onUpdateStop={vi.fn()}
-        onReorderStop={vi.fn()}
-        selectedStopIds={new Set()}
-        onToggleStopSelection={vi.fn()}
-        onSelectAllStops={vi.fn()}
-        onClearStopSelection={vi.fn()}
-      />
-    )
-    const toggle = screen.getByRole('button', { name: 'Timeline' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('navigation', { name: 'Trip timeline' })).toBeNull()
+describe('TripForm Stays section', () => {
+  it('is open by default and remembers a collapse across remounts', () => {
+    const first = mountForm()
+    const toggle = screen.getByRole('button', { name: 'Stays' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const heading = screen.getByRole('heading', { name: /^Stays · 6 nights/ })
+    expect(
+      document.getElementById(toggle.getAttribute('aria-controls') ?? '')?.contains(heading)
+    ).toBe(true)
 
     fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    const nav = screen.getByRole('navigation', { name: 'Trip timeline' })
-    expect(
-      document.getElementById(toggle.getAttribute('aria-controls') ?? '')?.contains(nav)
-    ).toBe(true)
+    first.unmount()
+    mountForm()
+    expect(screen.getByRole('button', { name: 'Stays' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('heading', { name: /^Stays ·/ })).toBeNull()
   })
 
-  it('T12 clicking a timeline bar selects the stop, reports it as current and never calls scrollIntoView', () => {
+  it('T12 clicking a stay row selects the stop, reports it as current and never calls scrollIntoView', () => {
     const { onSelectStop, onCurrentStopChange } = renderForm()
-    fireEvent.click(screen.getByRole('button', { name: barName(stopB, '2 nights') }))
+    fireEvent.click(screen.getByRole('button', { name: rowName(stopB) }))
     expect(onSelectStop).toHaveBeenCalledTimes(1)
     expect(onSelectStop).toHaveBeenCalledWith('b')
     expect(onCurrentStopChange).toHaveBeenLastCalledWith('b')
@@ -144,8 +147,7 @@ describe('TripForm timeline wiring', () => {
       />,
       { container: sidebar }
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
-    fireEvent.click(screen.getByRole('button', { name: barName(stopB, '2 nights') }))
+    fireEvent.click(screen.getByRole('button', { name: rowName(stopB) }))
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 440, behavior: 'smooth' })
     expect(scrollIntoView).not.toHaveBeenCalled()
@@ -153,19 +155,12 @@ describe('TripForm timeline wiring', () => {
     sidebar.remove()
   })
 
-  it('T13 the Details button scrolls the stop card into view with nearest/center', () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn().mockReturnValue({ matches: false })
-    )
-    renderForm('b')
-    fireEvent.click(screen.getByRole('button', { name: 'Show details for Bravo Park' }))
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    expect(scrollIntoView).toHaveBeenCalledWith(
-      expect.objectContaining({ block: 'nearest', inline: 'center' })
-    )
-    expect(scrollIntoView.mock.contexts[0]).toBe(
-      document.querySelector('.stop-item[data-stop-id="b"]')
-    )
+  it('shows the add-dates hint only when no stop has both dates', () => {
+    const hint = 'Add dates to your stops to see where you stay.'
+    mountForm([makeStop('u', 'Undated', '', '')])
+    expect(screen.queryByText(hint)).not.toBeNull()
+    cleanup()
+    mountForm()
+    expect(screen.queryByText(hint)).toBeNull()
   })
 })

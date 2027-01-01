@@ -56,7 +56,7 @@ beforeEach(() => {
   map.renders.length = 0
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
-      return query === MEDIA.mobile && mobile
+      return (query === MEDIA.mobile || query === MEDIA.sheet) && mobile
     },
     addEventListener: (_: string, listener: () => void) => listeners.add(listener),
     removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
@@ -130,8 +130,8 @@ describe('Planner layout', () => {
     const bottom = () => lastMapProps().padding?.bottom
     expect(bottom()).toBe(168)
     fireEvent.click(handle()!)
-    // jsdom innerHeight is 768: half of it, plus 16px pin clearance.
-    expect(bottom()).toBe(400)
+    // jsdom innerHeight is 768: 60% of it, plus 16px pin clearance.
+    expect(bottom()).toBeCloseTo(768 * 0.6 + 16)
     fireEvent.click(handle()!)
     expect(sheet()).toHaveClass('bottom-sheet--full')
     expect(bottom()).toBe(168)

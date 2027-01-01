@@ -5,6 +5,7 @@ import type { Trip, TripsState } from '../../domain/trip/types'
 import { loadFuelPrices } from '../../services/gas/fuelPriceClient'
 import { loadVehicleGarage } from '../../services/vehicle/vehiclesClient'
 import { VehicleSettingsProvider } from '../../hooks/VehicleSettingsProvider'
+import { gasPriceService } from '../../services/gas/gasPriceService'
 import { useTripFuelPricing } from './useTripFuelPricing'
 
 vi.mock('../../services/vehicle/vehiclesClient', () => ({
@@ -205,5 +206,47 @@ describe('useTripFuelPricing persistDerived', () => {
     const { result, setTripsState } = setup(false)
     await waitFor(() => expect(result.current.fuelPriceBasisLabel).not.toBe(''))
     expect(setTripsState).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTripFuelPricing usesDefaultFuelPrice', () => {
+  const nationalFrom = (source: string) =>
+    vi.mocked(gasPriceService.getPriceForState).mockResolvedValueOnce({
+      state: 'UT',
+      pricePerGallon: 3.22,
+      source,
+      fetchedAt: '2026-06-01T00:00:00.000Z',
+    })
+  const settled = async () => {
+    const view = setupStateful(undefined)
+    await view.settle()
+    expect(view.result.current.pricing.fuelPriceBasisLabel).not.toBe('')
+    return view.result.current.pricing
+  }
+
+  it('is true when the built-in price priced a stop', async () => {
+    nationalFrom('Hardcoded Fallback')
+    expect((await settled()).usesDefaultFuelPrice).toBe(true)
+  })
+
+  it('is false for a national price, with the basis label unchanged', async () => {
+    nationalFrom('FuelEconomy.gov (National Avg)')
+    const pricing = await settled()
+    expect(pricing.usesDefaultFuelPrice).toBe(false)
+    expect(pricing.fuelPriceBasisLabel).toBe("Today's national average")
+  })
+
+  it('is false when EIA weekly prices cover the stop', async () => {
+    nationalFrom('Hardcoded Fallback')
+    vi.mocked(loadFuelPrices).mockResolvedValue(weekly(5))
+    const pricing = await settled()
+    expect(pricing.usesDefaultFuelPrice).toBe(false)
+    expect(pricing.fuelPriceBasisLabel).toBe('Travel-week prices (EIA)')
+  })
+
+  it('stays false while the weekly price is still loading', async () => {
+    nationalFrom('Hardcoded Fallback')
+    vi.mocked(loadFuelPrices).mockReturnValue(deferred<FuelResult>().promise)
+    expect((await settled()).usesDefaultFuelPrice).toBe(false)
   })
 })

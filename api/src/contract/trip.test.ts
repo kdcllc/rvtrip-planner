@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_IMPORT_TRIPS } from './constants'
 import { formatZodError } from './errors'
-import { ImportTripsRequestSchema, PutTripRequestSchema, StoredTripSchema, TripInputSchema } from './trip'
+import {
+  ImportTripsRequestSchema,
+  PutTripRequestSchema,
+  StoredTripSchema,
+  TripInputSchema,
+  TripStopSchema,
+} from './trip'
 
 const stop = { id: 's1', label: 'A', address: 'x', startDate: '', endDate: '' }
 const trip = { id: 't1', name: 'Trip', stops: [stop], createdAt: '2026-01-01', updatedAt: '2026-01-01' }
 
 const messageOf = (result: ReturnType<typeof TripInputSchema.safeParse>) =>
   result.success ? null : formatZodError(result.error)
+
+describe('TripStopSchema durationFromPreviousSeconds', () => {
+  it('accepts a stop with and without the field', () => {
+    const timed = { ...stop, durationFromPreviousSeconds: 9600 }
+    expect(TripStopSchema.parse(timed)).toEqual(timed)
+    expect(TripStopSchema.parse(stop)).toEqual(stop)
+  })
+
+  it.each([[-1], ['9600']])('rejects %s', (durationFromPreviousSeconds) => {
+    const result = TripStopSchema.safeParse({ ...stop, durationFromPreviousSeconds })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['durationFromPreviousSeconds'])
+  })
+})
 
 describe('TripInputSchema', () => {
   it('accepts a full valid trip unchanged', () => {

@@ -14,7 +14,7 @@ export class FreeGasPriceAdapter implements IGasPriceAdapter {
   async getPriceForState(state: string): Promise<GasPriceLookupResult> {
     const stateCode = state.toUpperCase().slice(0, 2)
 
-    // Check cache first
+    // Only successes are cached, so a failed lookup is retried next time
     const cached = this.cache.get(stateCode)
     if (cached && cached.expiresAt > Date.now()) {
       return {
@@ -22,7 +22,6 @@ export class FreeGasPriceAdapter implements IGasPriceAdapter {
         pricePerGallon: cached.pricePerGallon,
         source: cached.source,
         fetchedAt: cached.fetchedAt,
-        error: cached.error,
       }
     }
 
@@ -46,7 +45,6 @@ export class FreeGasPriceAdapter implements IGasPriceAdapter {
         fetchedAt: new Date().toISOString(),
         error: 'Unable to fetch national average gas price. Using fallback.',
       }
-      this.cacheResult(stateCode, result)
       return result
     } catch (error) {
       const result: GasPriceLookupResult = {
@@ -58,7 +56,6 @@ export class FreeGasPriceAdapter implements IGasPriceAdapter {
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       }
-      this.cacheResult(stateCode, result)
       return result
     }
   }
