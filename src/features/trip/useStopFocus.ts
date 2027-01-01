@@ -108,8 +108,8 @@ export function useStopFocus(currentTrip: Trip | null | undefined, currentStops:
   const handleStopDoubleClick = useCallback((stopId: string) => {
     setCurrentStopId(stopId)
     
-    // Scroll to stop in timeline and highlight it
-    // Use specific selector to target timeline stop-item, not marker
+    // Scroll the itinerary row into view
+    // Use a specific selector to target the itinerary row, not the map marker
     const stopElement = document.querySelector(`.stop-item[data-stop-id="${stopId}"]`)
     if (stopElement) {
       setTimeout(() => {

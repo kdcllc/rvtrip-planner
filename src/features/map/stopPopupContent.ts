@@ -54,7 +54,7 @@ export const buildStopPopupContent = (stop: TripStop): HTMLElement => {
 
   root.append(
     heading,
-    element('p', 'margin: 0 0 4px 0; font-size: 0.75em; color: #999;', 'Click title to view in timeline'),
+    element('p', 'margin: 0 0 4px 0; font-size: 0.75em; color: #999;', 'Click title to view in the itinerary'),
     element('p', MUTED_LINE_STYLE, stop.address),
     dates,
   )

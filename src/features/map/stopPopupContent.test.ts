@@ -34,7 +34,7 @@ describe('buildStopPopupContent', () => {
     expect(button.getAttribute('data-stop-nav-id')).toBe(stop.id)
     expect(Array.from(content.children, (child) => child.textContent)).toEqual([
       payload,
-      'Click title to view in timeline',
+      'Click title to view in the itinerary',
       stop.address,
       'Dates not set',
       'Check-in: 15:00',
