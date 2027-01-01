@@ -185,3 +185,29 @@ describe('StopCard controls', () => {
     expect(handlers.onSelectStop).toHaveBeenCalledWith('a')
   })
 })
+
+describe('StopCard drive time', () => {
+  const leg = (seconds?: number) =>
+    renderCard(
+      [
+        makeStop('a'),
+        makeStop('b', { distanceFromPreviousMeters: 228_527, durationFromPreviousSeconds: seconds }),
+      ],
+      1,
+    )
+  const open = () => fireEvent.click(screen.getByRole('button', { name: /details/i }))
+
+  it('shows drive time in the leg line and the details', () => {
+    const { container } = leg(9600)
+    expect(container.querySelector('.stop-leg')).toHaveTextContent(/^Drive 142\.0 mi · 2 h 40 min$/)
+    open()
+    expect(screen.getByText('Drive time:').parentElement).toHaveTextContent('Drive time: 2 h 40 min')
+  })
+
+  it.each([undefined, 0])('shows distance only when the duration is %s', (seconds) => {
+    const { container } = leg(seconds)
+    expect(container.querySelector('.stop-leg')).toHaveTextContent(/^Drive 142\.0 mi$/)
+    open()
+    expect(screen.queryByText('Drive time:')).not.toBeInTheDocument()
+  })
+})

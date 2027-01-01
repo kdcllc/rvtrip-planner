@@ -43,7 +43,8 @@
 }
 
 .bottom-sheet--half {
-  --sheet-offset: calc(100% - 50dvh);
+  /* 60dvh: SHEET_HALF_RATIO in config/layout.ts. */
+  --sheet-offset: calc(100% - 60dvh);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -91,7 +92,7 @@
 
 /* At half, the lower part of the sheet is off screen; keep the scroll area above it. */
 .bottom-sheet--half .bottom-sheet__scroll {
-  margin-bottom: calc(50dvh - var(--appbar-height));
+  margin-bottom: calc(40dvh - var(--appbar-height));
 }
 
 .bottom-sheet--peek:not(.bottom-sheet--dragging) .bottom-sheet__body {

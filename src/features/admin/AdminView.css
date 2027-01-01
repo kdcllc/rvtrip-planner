@@ -118,3 +118,10 @@
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 400px) {
+  .admin-view,
+  .admin-view-header {
+    gap: var(--space-2);
+  }
+}

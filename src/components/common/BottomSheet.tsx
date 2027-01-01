@@ -2,7 +2,7 @@ import './BottomSheet.css'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import type { BottomSheetProps, SheetSnap } from '../../features/trip/layoutTypes'
-import { SHEET_SNAPS } from '../../config/layout'
+import { SHEET_HALF_RATIO, SHEET_SNAPS } from '../../config/layout'
 
 /** Movement below this is a tap, not a drag (px). */
 const TAP_SLOP = 6
@@ -26,7 +26,7 @@ function visibleHeights(el: Element): Record<SheetSnap, number> {
     parseFloat(style.getPropertyValue(name)) || fallback
   return {
     peek: token('--sheet-peek-height', 120),
-    half: window.innerHeight / 2,
+    half: window.innerHeight * SHEET_HALF_RATIO,
     full: window.innerHeight - token('--appbar-height', 56),
   }
 }

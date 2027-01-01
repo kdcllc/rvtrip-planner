@@ -124,6 +124,44 @@
   }
 }
 
+/* Short landscape has width but no height: a narrower side panel beside the map, not a sheet. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .planner-layout:has(> .bottom-sheet--sidebar) {
+    --sidebar-width: 300px;
+  }
+}
+
+/* Admin editing on small phones: a one-line banner, so the header stays within 120px. */
+@media (max-width: 400px) {
+  .app-header > .admin-edit-banner {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    margin: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .app-header .admin-edit-banner-text {
+    flex: 1;
+  }
+
+  .app-header .admin-edit-banner-text > strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Out of sight, still announced with the status. */
+  .app-header .admin-edit-banner-text > div {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* Mobile: a compact summary, so the half sheet still has room for a stop row. */
 .planner-layout--mobile .planner-peek-add {
   margin-bottom: var(--space-1);

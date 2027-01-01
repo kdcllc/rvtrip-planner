@@ -19,7 +19,7 @@ import { ImportTripModal } from '../components/common/ImportTripModal'
 import { VersionLabel } from '../components/common/VersionLabel'
 import { BottomSheet } from '../components/common/BottomSheet'
 import { Icon } from '../components/common/Icon'
-import { MEDIA, type SheetSnap } from '../config/layout'
+import { MEDIA, SHEET_HALF_RATIO, type SheetSnap } from '../config/layout'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DeleteTripModal } from '../components/common/DeleteTripModal'
 import { AdminView } from '../features/admin/AdminView'
@@ -33,12 +33,12 @@ const MOBILE_PEEK_PX = 168
 const DESKTOP_MAP_PADDING = { top: 60, right: 60, bottom: 60, left: 60 }
 // The right side clears the 44px zoom buttons.
 const MOBILE_MAP_PADDING = { top: 40, right: 70, bottom: MOBILE_PEEK_PX, left: 40 }
-// At half the sheet covers the lower half of the window; the extra keeps a whole pin
+// At half the sheet covers the lower part of the window (SHEET_HALF_RATIO); the extra keeps a whole pin
 // (26px, anchored at its centre) above it. At full the map is hidden: peek padding applies.
 const MAP_PIN_CLEARANCE_PX = 16
 const halfSheetMapPadding = () => ({
   ...MOBILE_MAP_PADDING,
-  bottom: window.innerHeight / 2 + MAP_PIN_CLEARANCE_PX,
+  bottom: window.innerHeight * SHEET_HALF_RATIO + MAP_PIN_CLEARANCE_PX,
 })
 const MOBILE_LAYOUT_STYLE = { '--sheet-peek-height': `${MOBILE_PEEK_PX}px` } as CSSProperties
 
@@ -61,8 +61,8 @@ type PlannerProps = {
     onExit: () => void
     /** The open trip was deleted by its owner. */
     onTripDeleted?: () => void
-    /** The stored copy of the open trip cannot be read. Called once. */
-    onTripUnreadable?: () => void
+    /** Reports whether the stored copy of the open trip cannot be read, on every change. */
+    onTripUnreadable?: (unreadable: boolean) => void
   }
 }
 
@@ -109,11 +109,8 @@ export function Planner({
       active = false
     }
   }, [focusedTripDeletedRemotely, hasUnsaved, flush, adminEdit])
-  const unreadableReportedRef = useRef(false)
   useEffect(() => {
-    if (!focusedTripUnreadable || unreadableReportedRef.current) return
-    unreadableReportedRef.current = true
-    adminEdit?.onTripUnreadable?.()
+    adminEdit?.onTripUnreadable?.(focusedTripUnreadable)
   }, [focusedTripUnreadable, adminEdit])
   const currentTrip = getCurrentTrip(tripsState)
   const currentStops = useMemo(() => currentTrip?.stops ?? [], [currentTrip])
@@ -190,7 +187,7 @@ export function Planner({
   } = actions
   const [showVehicleSettings, setShowVehicleSettings] = useState(false)
   const isAdminOpen = isAdmin && showAdmin
-  const isMobile = useMediaQuery(MEDIA.mobile)
+  const isSheet = useMediaQuery(MEDIA.sheet)
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>('peek')
   const mobileMapPadding = useMemo(
     () => (sheetSnap === 'half' ? halfSheetMapPadding() : MOBILE_MAP_PADDING),
@@ -200,13 +197,13 @@ export function Planner({
   const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null)
   // Only the mobile sheet can hide content below its peek fold.
   const raiseSheet = useCallback(() => {
-    if (isMobile) setSheetSnap((snap) => (snap === 'peek' ? 'half' : snap))
-  }, [isMobile])
+    if (isSheet) setSheetSnap((snap) => (snap === 'peek' ? 'half' : snap))
+  }, [isSheet])
   // The browser scrolls to a focused control before the raise shrinks the peek area,
   // so scroll to it again once the new layout is in the DOM.
   const focusedPeekControlRef = useRef<Element | null>(null)
   const revealFocusedControl = (event: FocusEvent) => {
-    if (!isMobile || sheetSnap !== 'peek') return
+    if (!isSheet || sheetSnap !== 'peek') return
     focusedPeekControlRef.current = event.target
     raiseSheet()
   }
@@ -228,7 +225,7 @@ export function Planner({
   if (!adminEdit) shellClassName = isAdminOpen ? 'app-shell' : 'app-shell app-shell--planner'
   const layoutClassName = [
     'planner-layout',
-    isMobile && 'planner-layout--mobile',
+    isSheet && 'planner-layout--mobile',
     adminEdit && 'planner-layout--nested',
   ]
     .filter(Boolean)
@@ -273,7 +270,7 @@ export function Planner({
       ) : null}
       {/* Hidden rather than unmounted, so the planner keeps its state while Admin is open. */}
       <div style={{ display: isAdminOpen ? 'none' : 'contents' }}>
-        <div className={layoutClassName} style={isMobile ? MOBILE_LAYOUT_STYLE : undefined}>
+        <div className={layoutClassName} style={isSheet ? MOBILE_LAYOUT_STYLE : undefined}>
           <header className="app-header">
             <PlannerHeader
               persistence={persistence}
@@ -290,13 +287,13 @@ export function Planner({
 
           {/* One element tree for both layouts, so crossing the breakpoint never remounts. */}
           <BottomSheet
-            variant={isMobile ? 'sheet' : 'sidebar'}
+            variant={isSheet ? 'sheet' : 'sidebar'}
             snap={sheetSnap}
             onSnapChange={setSheetSnap}
             label="Trip itinerary"
             peekContent={
               <>
-                {isMobile ? (
+                {isSheet ? (
                   <button className="primary planner-peek-add" type="button" onClick={handleAddStop}>
                     <Icon name="plus" />
                     Add stop
@@ -344,7 +341,7 @@ export function Planner({
           <main className="planner-map">
             <TripMap
               stops={currentStops}
-              padding={isMobile ? mobileMapPadding : DESKTOP_MAP_PADDING}
+              padding={isSheet ? mobileMapPadding : DESKTOP_MAP_PADDING}
               onBoundsChange={setMapBounds}
               onStopHover={handleStopHover}
               onStopDoubleClick={revealStop}

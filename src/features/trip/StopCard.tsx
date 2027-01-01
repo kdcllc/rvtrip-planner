@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type MouseEvent } from 'react'
 import { Icon } from '../../components/common/Icon'
 import { formatDateRangeWithDays, formatTime } from '../../domain/trip/date'
-import { formatDistance } from '../../domain/trip/distance'
+import { formatDistance, formatDuration } from '../../domain/trip/distance'
 import { StopWeatherForecast } from '../weather/StopWeatherForecast'
 import type { StopForecast } from '../../domain/weather/types'
 import type { TripStop } from '../../domain/trip/types'
@@ -141,6 +141,12 @@ export function StopCard({
     openStop()
   }
 
+  // 0 means unknown: routing stores "0s" when the provider returns no duration.
+  const driveTime =
+    stop.durationFromPreviousSeconds && stop.durationFromPreviousSeconds > 0
+      ? formatDuration(stop.durationFromPreviousSeconds)
+      : null
+
   return (
     <li
       className="stop-item"
@@ -150,7 +156,7 @@ export function StopCard({
       {index > 0 && stop.distanceFromPreviousMeters ? (
         <p className="stop-leg">
           <Icon name="route" size={16} />
-          {`Drive ${formatDistance(stop.distanceFromPreviousMeters)}`}
+          {`Drive ${formatDistance(stop.distanceFromPreviousMeters)}${driveTime ? ` · ${driveTime}` : ''}`}
         </p>
       ) : null}
       <span className="stop-marker">{index + 1}</span>
@@ -256,11 +262,16 @@ export function StopCard({
                   {stop.checkOutTime && `Check-out: ${formatTime(stop.checkOutTime)}`}
                 </p>
               )}
-              {(stop.distanceFromPreviousMeters || stop.estimatedFuelCost) && (
+              {(stop.distanceFromPreviousMeters || stop.estimatedFuelCost || driveTime) && (
                 <div className="stop-travel-info">
                   {stop.distanceFromPreviousMeters && (
                     <p className="travel-detail">
                       <strong>Distance:</strong> {formatDistance(stop.distanceFromPreviousMeters)}
+                    </p>
+                  )}
+                  {driveTime && (
+                    <p className="travel-detail">
+                      <strong>Drive time:</strong> {driveTime}
                     </p>
                   )}
                   {stop.estimatedFuelCost !== undefined && stop.estimatedFuelCost > 0 && (
