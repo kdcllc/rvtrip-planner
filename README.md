@@ -10,6 +10,7 @@ Plan RV routes, add stop dates, and see daily weather forecasts for each stop.
 - Mobile (768 px and narrower): a full-screen map with a bottom sheet (peek, half or full; drag the handle or use the keyboard); Sync, Admin, the theme toggle and Sign out move into the "More actions" menu; phones in landscape with a short screen (500 px high or less) get a side panel beside the map instead of the bottom sheet
 - Manual stop list: only an address is required; arrival and departure dates are optional for every stop, including the starting point, and the title is filled from the address when left blank
 - Stop drawer: address, title, starting point and dates come first; a collapsible `Stay` section holds campground source, site type, check-in/out, nightly cost and reservation details (confirmation number, site number and contact phone show only when the status is Reserved); one `Notes` field (up to 2000 characters; longer existing notes are kept and the drawer shows how many characters are over the limit); `Travel & costs` appears when editing a stop. Deleting a stop asks for confirmation in the drawer, closing with edits asks "Discard changes?", and focus stays inside the drawer. Older trips and export files with separate fees, amenities and reservation-note fields load with that text merged into Notes
+- Campground search near a stop: a "Campgrounds" action on stop cards with a location (not in the Admin trip editor) replaces the itinerary with a "Campgrounds near <stop>" panel (10, 25 or 50 mi radius; results sorted by distance with source badges, plus RV length and hookups when known; violet pins on the map). "Check availability" shows the stop dates, any booking-window rule the app has for that campground and an "Open booking site" link that opens in a new tab (the app never queries availability); "Use this campground" sets the Stay source name (including Recreation.gov, SC State Parks and NC State Parks) and booking link
 - **Free Open-Source Mapping:** Uses OpenStreetMap, MapLibre GL JS, and free routing APIs (no API keys required by default)
 - **Resilient Routing:** Automatic fallback between multiple OSRM servers and OpenRouteService
 - Daily weather forecasts per stop (NOAA + historical climate data); stops without dates show "Dates not set" and get no forecast, date-ordered place in the Stays list or calendar event
@@ -35,7 +36,8 @@ This application uses **free, open-source services** with no API keys required b
 - **Geocoding:** [Photon](https://photon.komoot.io/) (primary) and [Nominatim](https://nominatim.org/) (fallback)
 - **Autocomplete:** [Photon](https://photon.komoot.io/)
 - **Weather:** NOAA and Open-Meteo (free)
-- **Caching:** Routing, geocoding and autocomplete responses are cached in browser localStorage with intelligent TTLs (5min for autocomplete, 7 days for geocoding, 24hr for routes); they are cleared once when a new app version first loads (trips, vehicle settings and theme are kept)
+- **Campgrounds:** curated South Carolina and North Carolina state parks with RV sites, [OpenStreetMap](https://www.openstreetmap.org/) campgrounds through the [Overpass API](https://overpass-api.de/) (no key, called from the browser), and federal campgrounds from [Recreation.gov](https://www.recreation.gov)'s RIDB API through `GET /api/campgrounds` (signed-in session, searches up to 25 mi, needs the optional `RIDB_API_KEY` server setting, a free key from [ridb.recreation.gov](https://ridb.recreation.gov); without it federal results are omitted)
+- **Caching:** Routing, geocoding, autocomplete and OpenStreetMap campground responses are cached in browser localStorage with intelligent TTLs (5min for autocomplete, 7 days for geocoding and campgrounds, 24hr for routes); they are cleared once when a new app version first loads (trips, vehicle settings and theme are kept)
 - **Fonts:** Fraunces and Nunito Sans are self-hosted through `@fontsource-variable/*` packages (no Google Fonts requests)
 
 ### Optional Enhancements
@@ -83,7 +85,7 @@ npm run dev
 
 This serves the SPA at `http://localhost:5173`. Mapping, routing, geocoding and weather need no API keys, but sign-in, registration and trip storage need the API and a database, so on this port you only get the signed-out landing page.
 
-For the full app (SPA, API and a local SQL Server in Docker), follow [QUICKSTART.md](QUICKSTART.md). The environment variables are listed with a comment each in [.env.example](.env.example), except the optional `EIA_API_KEY`, which is not yet listed there.
+For the full app (SPA, API and a local SQL Server in Docker), follow [QUICKSTART.md](QUICKSTART.md). The environment variables are listed with a comment each in [.env.example](.env.example), except the optional `EIA_API_KEY`, which is not yet listed there; the optional `RIDB_API_KEY` is listed.
 
 ## npm scripts
 
@@ -139,7 +141,7 @@ The SPA and the managed Azure Functions API in `api/` are deployed to Azure Stat
 - **Azure Static Web App:** Unique name (e.g., `stapp-abc123def456`) in `AZURE_LOCATION` (East US 2 for the live deployment)
 - **Azure SQL server and database** (free offer, serverless, auto-pause) in `AZURE_SQL_LOCATION`, default `centralus`
 - **Azure Communication Services** with an Azure-managed email domain (password-reset, invite and access-request mail), plus an optional custom sender domain (`rvtrip@moedim.dev`) enabled by `USE_CUSTOM_EMAIL_DOMAIN` after DNS verification; see [DEPLOYMENT.md](DEPLOYMENT.md#custom-email-domain)
-- **App settings** on the Static Web App (applied by Bicep): `SQL_CONNECTION_STRING`, `SESSION_SECRET`, `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS`, `APP_BASE_URL`, `ADMIN_EMAILS`, plus the optional `EIA_API_KEY` (set only when provided; see [DEPLOYMENT.md](DEPLOYMENT.md))
+- **App settings** on the Static Web App (applied by Bicep): `SQL_CONNECTION_STRING`, `SESSION_SECRET`, `ACS_CONNECTION_STRING`, `ACS_SENDER_ADDRESS`, `APP_BASE_URL`, `ADMIN_EMAILS`, plus the optional `EIA_API_KEY` and `RIDB_API_KEY` (each set only when provided; see [DEPLOYMENT.md](DEPLOYMENT.md))
 - **Default URL:** `https://{name}.azurestaticapps.net`
 - **Custom Domain:** Supports HTTPS with managed certificates (see [DEPLOYMENT.md](DEPLOYMENT.md))
 
@@ -171,7 +173,7 @@ The repository variables and secrets these workflows need are listed in [DEPLOYM
 - **Routing:** OSRM + OpenRouteService (free, with optional API key)
 - **Geocoding:** Photon + Nominatim (free)
 - **Weather:** NOAA + Open-Meteo (free)
-- **State:** React Context; trips load and save per trip through `/api/trips` (`src/services/storage/tripStorage.ts`); routing/geocoding caches use localStorage
+- **State:** React Context; trips load and save per trip through `/api/trips` (`src/services/storage/tripStorage.ts`); routing/geocoding/OpenStreetMap campground caches use localStorage
 - **Versioning:** The app version is the `package.json` `version` plus the short git commit and build time, injected at build by `vite.config.ts`. Every build emits `/version.json`, which the update check reads
 - **Cost Optimization:** Multi-server fallback, intelligent caching, request batching
 

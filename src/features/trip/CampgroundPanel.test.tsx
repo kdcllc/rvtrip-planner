@@ -222,3 +222,52 @@ describe('CampgroundPanel check availability', () => {
     expect(screen.queryByRole('button', { name: /Check availability/ })).not.toBeInTheDocument()
   })
 })
+
+describe('CampgroundPanel choosing again', () => {
+  // Applies each update to the stop, as the planner does.
+  const renderStateful = (label: string) => {
+    vi.mocked(useCampgroundSearch).mockReturnValue(state())
+    let current: typeof stop = { ...stop, label }
+    const panel = () => (
+      <CampgroundPanel stop={current} onUpdateStop={onUpdateStop} onClose={vi.fn()} />
+    )
+    const onUpdateStop = vi.fn((_: string, updates: Partial<TripStop>) => {
+      current = { ...current, ...(updates as Partial<typeof stop>) }
+    })
+    const view = render(panel())
+    const use = (name: string) => {
+      click(`Use this campground: ${name}`)
+      view.rerender(panel())
+    }
+    return { onUpdateStop, use }
+  }
+  const row = (name: string) =>
+    screen.getByRole('button', { name: `Use this campground: ${name}` }).closest('li')!
+
+  it('retitles a default-titled stop again on a second Use', () => {
+    const { onUpdateStop, use } = renderStateful('Moab')
+    use('Corps Bend')
+    expect(onUpdateStop.mock.calls[0][1]).toHaveProperty('label', 'Corps Bend')
+    use('Falls Lake')
+    expect(onUpdateStop).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ label: 'Falls Lake' }),
+    )
+  })
+
+  it('never retitles a custom-titled stop', () => {
+    const { onUpdateStop, use } = renderStateful('Anniversary week')
+    use('Corps Bend')
+    expect(onUpdateStop).toHaveBeenCalledTimes(1)
+    expect(onUpdateStop.mock.calls[0][1]).not.toHaveProperty('label')
+  })
+
+  it('marks the used row and keeps the heading the panel opened with', () => {
+    const { use } = renderStateful('Moab')
+    use('Corps Bend')
+    const marker = within(row('Corps Bend')).getByText('Stay set')
+    expect(marker.closest('[role="status"]')).toBeNull()
+    expect(within(row('Falls Lake')).queryByText('Stay set')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Campgrounds near Moab' })).toBeInTheDocument()
+  })
+})

@@ -109,12 +109,14 @@ function CampgroundRow({
   campground,
   stop,
   isSelected,
+  isUsed,
   onSelect,
   onUse,
 }: {
   campground: Campground
   stop: TripStop
   isSelected: boolean
+  isUsed: boolean
   onSelect: (id: string) => void
   onUse: (campground: Campground) => void
 }) {
@@ -172,6 +174,12 @@ function CampgroundRow({
         >
           Use this campground
         </button>
+        {isUsed ? (
+          <span className="campground-used">
+            <Icon name="check" size={16} />
+            Stay set
+          </span>
+        ) : null}
       </div>
       {url ? (
         <div id={availabilityId} hidden={!isOpen}>
@@ -196,7 +204,9 @@ export function CampgroundPanel({ stop, onUpdateStop, onClose }: CampgroundPanel
   } = useCampgroundSearch()
   const [radius, setRadius] = useState(DEFAULT_RADIUS_MI)
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const [staySetTo, setStaySetTo] = useState('')
+  const [usedCampground, setUsedCampground] = useState<Campground | null>(null)
+  // "Use" may retitle the stop; the heading keeps the title the panel opened with.
+  const [openedLabel] = useState(stop.label)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const hasSearched = useRef(false)
@@ -235,21 +245,23 @@ export function CampgroundPanel({ stop, onUpdateStop, onClose }: CampgroundPanel
 
   const runSearch = () => {
     setLimit(PAGE_SIZE)
-    setStaySetTo('')
+    setUsedCampground(null)
     void search(stop.id, stop.location, radius)
   }
 
   const applyCampground = (campground: Campground) => {
     const { sourceName, sourceUrl } = stayFieldsFor(campground)
+    // A title matching a listed campground was set by this panel, so it may follow the choice.
     const isDefaultLabel =
       !stop.label ||
       stop.label === stop.address ||
-      stop.label === deriveStopLabel(stop.address)
+      stop.label === deriveStopLabel(stop.address) ||
+      results.some((result) => result.name === stop.label)
     onUpdateStop(stop.id, {
       source: { name: sourceName, url: sourceUrl },
       ...(isDefaultLabel ? { label: campground.name } : {}),
     })
-    setStaySetTo(campground.name)
+    setUsedCampground(campground)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -274,7 +286,7 @@ export function CampgroundPanel({ stop, onUpdateStop, onClose }: CampgroundPanel
         Back
       </button>
       <h3 id={headingId} ref={headingRef} tabIndex={-1}>
-        {`Campgrounds near ${stop.label}`}
+        {`Campgrounds near ${openedLabel}`}
       </h3>
       <div className="campground-search">
         <label htmlFor={radiusId}>Radius</label>
@@ -302,7 +314,7 @@ export function CampgroundPanel({ stop, onUpdateStop, onClose }: CampgroundPanel
           ))
         : null}
       <p className="campground-stay-status" role="status">
-        {staySetTo ? `Stay set to ${staySetTo}` : ''}
+        {usedCampground ? `Stay set to ${usedCampground.name}` : ''}
       </p>
       {results.length > 0 ? (
         <ul ref={listRef} className="campground-list">
@@ -312,6 +324,7 @@ export function CampgroundPanel({ stop, onUpdateStop, onClose }: CampgroundPanel
               campground={campground}
               stop={stop}
               isSelected={campground.id === selectedId}
+              isUsed={campground.id === usedCampground?.id}
               onSelect={select}
               onUse={applyCampground}
             />

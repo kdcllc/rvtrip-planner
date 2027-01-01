@@ -48,6 +48,15 @@
   color: var(--color-success);
 }
 
+.campground-used {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-success);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
 .campground-notice {
   color: var(--color-warning);
   font-size: var(--text-sm);
