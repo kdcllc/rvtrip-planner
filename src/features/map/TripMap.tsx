@@ -30,8 +30,12 @@ type TripMapProps = TripMapLayoutProps & {
 
 const DEFAULT_CENTER: [number, number] = [-115.1398, 36.1699]
 const DEFAULT_FIT_PADDING = 60
-// MapLibre paint values cannot read CSS variables; this mirrors --color-secondary.
-const FALLBACK_ROUTE_COLOR = '#0891b2'
+// The OSM tiles are light in both themes, so the route line is fixed, not themed.
+// WCAG contrast of #0f766e: land #f2efe9 4.77:1, water #aad3df 3.41:1, white
+// (roads and the casing under the line) 5.47:1.
+const ROUTE_COLOR = '#0f766e'
+const ROUTE_CASING_COLOR = '#ffffff'
+const ROUTE_WIDTH = 3
 
 // Shifts a camera target to the centre of the unpadded area. An offset, unlike
 // easeTo's padding option, does not stick to the map and stack with fitBounds.
@@ -187,6 +191,8 @@ export const TripMap = ({
 
     const map = mapRef.current
     const validStops = stops.filter((stop) => stop.location)
+    // A route still being computed for old stops must not add layers afterwards.
+    let cancelled = false
 
     const clearPopupCloseTimeout = () => {
       if (popupCloseTimeoutRef.current !== null) {
@@ -369,6 +375,7 @@ export const TripMap = ({
               avoidHighways: false,
               avoidFerries: false,
             })
+            if (cancelled) return
 
             const polylineData = routeResponse.polyline
             if (!polylineData) {
@@ -386,6 +393,7 @@ export const TripMap = ({
 
             const sourceId = `route-source-${i}`
             const layerId = `route-line-${i}`
+            const casingId = `route-casing-${i}`
 
             map.addSource(sourceId, {
               type: 'geojson',
@@ -399,26 +407,29 @@ export const TripMap = ({
               },
             })
 
-            map.addLayer({
-              id: layerId,
-              type: 'line',
-              source: sourceId,
-              layout: {
-                'line-join': 'round',
-                'line-cap': 'round',
-              },
-              paint: {
-                'line-color':
-                  getComputedStyle(map.getContainer())
-                    .getPropertyValue('--color-secondary')
-                    .trim() || FALLBACK_ROUTE_COLOR,
-                'line-width': 3,
-                'line-opacity': 0.8,
-              },
-            })
-
+            // The casing is added first so the main line draws on top of it.
+            const layers = [
+              { id: casingId, color: ROUTE_CASING_COLOR, width: ROUTE_WIDTH + 3, opacity: 0.9 },
+              { id: layerId, color: ROUTE_COLOR, width: ROUTE_WIDTH, opacity: 1 },
+            ]
             routeSourceIdsRef.current.push(sourceId)
-            routeLayerIdsRef.current.push(layerId)
+            layers.forEach(({ id, color, width, opacity }) => {
+              map.addLayer({
+                id,
+                type: 'line',
+                source: sourceId,
+                layout: {
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                },
+                paint: {
+                  'line-color': color,
+                  'line-width': width,
+                  'line-opacity': opacity,
+                },
+              })
+              routeLayerIdsRef.current.push(id)
+            })
 
             const distance = formatDistance(routeResponse.distanceMeters)
             const duration = formatDuration(routeResponse.duration)
@@ -453,6 +464,7 @@ export const TripMap = ({
     userMovedRef.current = false
 
     return () => {
+      cancelled = true
       clearPopupCloseTimeout()
       popupCleanupRef.current?.()
       popupCleanupRef.current = null
@@ -577,24 +589,11 @@ export const TripMap = ({
         {mapSummary(stops)}
       </p>
       {!routesEnabled && (
-        <div style={{ padding: '16px', background: 'var(--color-surface-strong)', borderRadius: '8px', margin: '0 16px 16px' }}>
-          <p style={{ margin: '0 0 12px', fontSize: '0.9em', color: 'var(--color-text-muted)' }}>
+        <div className="map-route-banner">
+          <p>
             Route calculation is disabled by default to reduce API costs. Click below to enable route visualization.
           </p>
-          <button
-            className="map-route-button"
-            onClick={handleEnableRoutes}
-            style={{
-              padding: '10px 20px',
-              background: 'var(--color-accent)',
-              color: 'var(--color-on-primary)',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              fontSize: '0.95em',
-            }}
-          >
+          <button className="map-route-button" onClick={handleEnableRoutes}>
             Calculate Routes
           </button>
         </div>
