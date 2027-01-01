@@ -12,10 +12,21 @@ export const formatDistance = (meters?: number): string => {
   return `${miles.toFixed(1)} mi`
 }
 
-/**
- * Format duration from provider format (e.g., "3600s") to human-readable string
- */
-export const formatDuration = (duration?: string): string => {
+/** Drive time in seconds, e.g. "45 min", "2 h 40 min" or "3 h"; '' when unknown. */
+export function formatDuration(seconds?: number): string
+/** Provider format (e.g. "3600s"), used by the map route labels. */
+export function formatDuration(duration: string): string
+export function formatDuration(value?: number | string): string {
+  if (typeof value === 'string') return formatProviderDuration(value)
+  if (value === undefined || Number.isNaN(value) || value < 0) return ''
+  const totalMinutes = Math.round(value / 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours === 0) return `${minutes} min`
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`
+}
+
+const formatProviderDuration = (duration: string): string => {
   if (!duration) {
     return 'N/A'
   }

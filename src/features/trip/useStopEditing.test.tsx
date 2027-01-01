@@ -141,6 +141,21 @@ describe('useStopEditing', () => {
     )
   })
 
+  it('stores the measured duration, including on a leg whose distance is unchanged', async () => {
+    localStorage.setItem('routesEnabled', 'true')
+    vi.mocked(computeRoute).mockResolvedValue({ distanceMeters: 4200, duration: '9600s', polyline: '' })
+    const view = setup([
+      stop('a'),
+      stop('b', { location: { lat: 3, lng: 4 }, distanceFromPreviousMeters: 4200 }),
+      stop('c', { location: { lat: 5, lng: 6 } }),
+    ])
+    await waitFor(() =>
+      expect(view.current().stops.map((s) => s.durationFromPreviousSeconds)).toEqual(
+        [undefined, 9600, 9600],
+      ),
+    )
+  })
+
   it('remeasures both legs of a moved stop instead of keeping stale distances', async () => {
     localStorage.setItem('routesEnabled', 'true')
     vi.mocked(computeRoute).mockImplementation(async ({ destination }) => ({
@@ -182,6 +197,37 @@ describe('useStopEditing', () => {
     await act(async () => {})
     expect(computeRoute).not.toHaveBeenCalled()
     expect(view.current().updatedAt).toBe('old')
+  })
+
+  describe('leg durations', () => {
+    const leg = (id: string, n: number) =>
+      stop(id, {
+        location: { lat: n, lng: n },
+        distanceFromPreviousMeters: n * 10,
+        durationFromPreviousSeconds: n * 100,
+      })
+    const legs = () => [leg('a', 1), leg('b', 2), leg('c', 3), leg('d', 4)]
+    const metrics = (view: ReturnType<typeof setup>) =>
+      view.current().stops.map((s) => [s.distanceFromPreviousMeters, s.durationFromPreviousSeconds])
+    const cleared = [undefined, undefined]
+
+    it('clears both metrics of the stop after a removed one', () => {
+      const view = setup(legs(), false)
+      act(() => view.result.current.removeStop('b'))
+      expect(metrics(view)).toEqual([[10, 100], cleared, [40, 400]])
+    })
+
+    it('clears both metrics of every leg changed by a reorder', () => {
+      const view = setup(legs(), false)
+      act(() => view.result.current.reorderStops('c', 'up'))
+      expect(metrics(view)).toEqual([[10, 100], cleared, cleared, cleared])
+    })
+
+    it('clears both metrics on both sides of a moved stop', () => {
+      const view = setup(legs(), false)
+      act(() => view.result.current.updateStop('b', { location: { lat: 9, lng: 9 } }))
+      expect(metrics(view)).toEqual([[10, 100], cleared, cleared, [40, 400]])
+    })
   })
 
   describe('neighbour distances', () => {
