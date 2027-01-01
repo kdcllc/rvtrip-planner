@@ -1,6 +1,6 @@
 {
   "kit": "agent-kit",
-  "kitVersion": "2.10.2",
+  "kitVersion": "2.10.3",
   "installedAt": "2026-09-06",
   "harnesses": [
     "claude-code"
@@ -31,7 +31,7 @@
     ".claude/agents/qa-evaluator.md": "914467135d1714c2fa8a3c943c0506cb544f1644f43c317244e3337afe21e502",
     ".claude/agents/terminal.md": "2a00e469471703ed8b83f347bd9d41e30cf9f5a939125b4f04eb0e3af30d77fc",
     ".claude/agents/test-writer.md": "8667b1de73e6b084412f9190778fccb3ab37c359b2e5e46218dc89a53ab2da1f",
-    ".claude/settings.json": "6f1aadb6d69038a87ef13b5933f72b45db60ede7785f46e8cb56df6d16b2f74a",
+    ".claude/settings.json": "8685f8ee15556c7e34e7a64c7c876e8fd45c2f2953c49e2740fc90465aedbd54",
     ".claude/skills/agent-kit-models.map.md": "03aa8b9ebe8d90517ef507583da99ffe18ee208fb68b82fc86a647f825c95500",
     ".claude/skills/align-docs/SKILL.md": "3ddd6dd9122a74f37691b2146133535a00be8035659222ab333464835178cc92",
     ".claude/skills/auto-loop/SKILL.md": "2f1badf61482dd43749bed0c07004e83b01c0be18a01c97fc3b4a73ec26f95d6",
@@ -77,7 +77,7 @@
     "_kit/log-spawn.cmd": "ae9541294a03f741311ff8bc0d5c6f9985d6947fb42f7aaeaf6613088e34bf7e",
     "_kit/log-spawn.sh": "b17e739c9ebb703cd640c2c3482b69c5239490b725e473fd5b2406d330831b5b",
     "_kit/memory.cmd": "ae9541294a03f741311ff8bc0d5c6f9985d6947fb42f7aaeaf6613088e34bf7e",
-    "_kit/memory.sh": "1086c42f2e8dbb9005fea03b677ad3b19f2ab71da79a6d5d504d3b50106dfe1a",
+    "_kit/memory.sh": "541ab528b29ef193699f3c4541789aae954b85312ee70540323f472cbb543200",
     "_kit/trace-lint.cmd": "ae9541294a03f741311ff8bc0d5c6f9985d6947fb42f7aaeaf6613088e34bf7e",
     "_kit/trace-lint.sh": "59f4dab86dbf0f985402ce8c02ccb362dabf5fd575a39f0dfdebec46f34b6713",
     "_loop/PROMPT.md": "b1d5e2dde377179fa67edddd5a2d42981965bcc31f99762d9db298e39724a00c",
